@@ -1,0 +1,1632 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "EDT École Plus API",
+    "description": "Web presentation layer: axum HTTP API (and static web build)",
+    "license": {
+      "name": "UNLICENSED",
+      "identifier": "UNLICENSED"
+    },
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/api/calendar": {
+      "get": {
+        "tags": [],
+        "summary": "Every day of the school year with its type (annual timeline).",
+        "operationId": "calendar",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/calendar/annual": {
+      "get": {
+        "tags": [],
+        "summary": "Latest timetable unfolded over the year: sessions and volumes per subject.",
+        "operationId": "annual",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnnualReport"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/instance": {
+      "get": {
+        "tags": [],
+        "summary": "Full problem instance: teachers, rooms, classes, subjects, lessons, constraints.",
+        "operationId": "instance",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Instance"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/instance/export.fet": {
+      "get": {
+        "tags": [],
+        "summary": "The school as a FET file, to benchmark against FET (`fet-cl`).",
+        "operationId": "export_fet",
+        "responses": {
+          "200": {
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/timetables": {
+      "get": {
+        "tags": [],
+        "summary": "All timetable versions, newest first.",
+        "operationId": "list_versions",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/VersionInfo"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/timetables/generate": {
+      "post": {
+        "tags": [],
+        "summary": "Solves the weekly timetable and saves it as a new draft version.",
+        "operationId": "generate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/GenerateOptions"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenerationReport"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Infeasible: see detail",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Solver unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "No solution within the time limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/timetables/latest": {
+      "get": {
+        "tags": [],
+        "summary": "Latest version with its hard-constraint violations.",
+        "operationId": "latest",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionView"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/timetables/{id}": {
+      "get": {
+        "tags": [],
+        "operationId": "version",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Version id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionView"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/timetables/{id}/export.csv": {
+      "get": {
+        "tags": [],
+        "summary": "CSV export of one class's week (UTF-8 with BOM, semicolon-separated).",
+        "operationId": "export_csv",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Version id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "class",
+            "in": "path",
+            "description": "Class id.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/timetables/{id}/placements/{lesson}": {
+      "patch": {
+        "tags": [],
+        "summary": "Moves and/or pins a session of a draft version.",
+        "operationId": "edit_placement",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Version id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "lesson",
+            "in": "path",
+            "description": "Lesson id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlacementEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionView"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Version already validated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/timetables/{id}/validate": {
+      "post": {
+        "tags": [],
+        "summary": "Freezes a draft version (refused while hard constraints are violated).",
+        "operationId": "validate_version",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Version id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionView"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "tags": [],
+        "operationId": "health",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AnnualReport": {
+        "type": "object",
+        "required": [
+          "version",
+          "teaching_days",
+          "sessions",
+          "volumes",
+          "deficits"
+        ],
+        "properties": {
+          "deficits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VolumeGap"
+            }
+          },
+          "sessions": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "teaching_days": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "version": {
+            "$ref": "#/components/schemas/VersionId"
+          },
+          "volumes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VolumeLine"
+            }
+          }
+        }
+      },
+      "ApiErrorBody": {
+        "type": "object",
+        "description": "Error body of every failed request.",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "detail": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Structured detail for solver errors (conflicting lessons and constraints)."
+          },
+          "error": {
+            "type": "string"
+          }
+        }
+      },
+      "CalendarDay": {
+        "type": "object",
+        "required": [
+          "date",
+          "kind"
+        ],
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DayKind"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "CalendarView": {
+        "type": "object",
+        "required": [
+          "name",
+          "first_day",
+          "last_day",
+          "days"
+        ],
+        "properties": {
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CalendarDay"
+            }
+          },
+          "first_day": {
+            "type": "string",
+            "format": "date"
+          },
+          "last_day": {
+            "type": "string",
+            "format": "date"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "ClassId": {
+        "type": "integer",
+        "format": "int32",
+        "minimum": 0
+      },
+      "ConstraintSpec": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "The teacher cannot teach on this day (whole day if `half_day` is `None`).",
+            "required": [
+              "teacher",
+              "day",
+              "strength",
+              "type"
+            ],
+            "properties": {
+              "day": {
+                "$ref": "#/components/schemas/Weekday"
+              },
+              "half_day": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/HalfDay"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "strength": {
+                "$ref": "#/components/schemas/Strength"
+              },
+              "teacher": {
+                "$ref": "#/components/schemas/TeacherId"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "TeacherUnavailable"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Sessions of the subject should be scheduled in the morning.",
+            "required": [
+              "subject",
+              "strength",
+              "type"
+            ],
+            "properties": {
+              "strength": {
+                "$ref": "#/components/schemas/Strength"
+              },
+              "subject": {
+                "$ref": "#/components/schemas/SubjectId"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "SubjectInMorning"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "At most `max` hours of the subject per day for the class.",
+            "required": [
+              "class",
+              "subject",
+              "max",
+              "strength",
+              "type"
+            ],
+            "properties": {
+              "class": {
+                "$ref": "#/components/schemas/ClassId"
+              },
+              "max": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "strength": {
+                "$ref": "#/components/schemas/Strength"
+              },
+              "subject": {
+                "$ref": "#/components/schemas/SubjectId"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "MaxDailyHours"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Limit idle gaps in a teacher's day.",
+            "required": [
+              "teacher",
+              "max_per_week",
+              "strength",
+              "type"
+            ],
+            "properties": {
+              "max_per_week": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "strength": {
+                "$ref": "#/components/schemas/Strength"
+              },
+              "teacher": {
+                "$ref": "#/components/schemas/TeacherId"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "TeacherMaxGaps"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "DayKind": {
+        "type": "string",
+        "description": "Classification of a single date, as drawn in the annual timeline.",
+        "enum": [
+          "outside_year",
+          "sunday",
+          "staggered_start",
+          "break",
+          "public_holiday",
+          "provisional_holiday",
+          "exceptional",
+          "teaching",
+          "ramadan_teaching"
+        ]
+      },
+      "GenerateOptions": {
+        "type": "object",
+        "properties": {
+          "time_limit_s": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Solver time limit in seconds (default 60).",
+            "minimum": 0
+          }
+        }
+      },
+      "GenerationReport": {
+        "type": "object",
+        "required": [
+          "version",
+          "label",
+          "stats",
+          "placed",
+          "pinned_kept",
+          "violations"
+        ],
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "pinned_kept": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "placed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "stats": {
+            "$ref": "#/components/schemas/SolveStats"
+          },
+          "version": {
+            "$ref": "#/components/schemas/VersionId"
+          },
+          "violations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Violation"
+            }
+          }
+        }
+      },
+      "HalfDay": {
+        "type": "string",
+        "enum": [
+          "morning",
+          "afternoon"
+        ]
+      },
+      "Health": {
+        "type": "object",
+        "required": [
+          "status",
+          "solver"
+        ],
+        "properties": {
+          "solver": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "Instance": {
+        "type": "object",
+        "description": "Everything a backend needs to build a weekly timetable.",
+        "required": [
+          "teachers",
+          "rooms",
+          "classes",
+          "subjects",
+          "lessons",
+          "constraints"
+        ],
+        "properties": {
+          "classes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SchoolClass"
+            }
+          },
+          "constraints": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConstraintSpec"
+            }
+          },
+          "grid": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SlotGrid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lessons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Lesson"
+            }
+          },
+          "rooms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Room"
+            }
+          },
+          "subjects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Subject"
+            }
+          },
+          "teachers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Teacher"
+            }
+          }
+        }
+      },
+      "Lesson": {
+        "type": "object",
+        "description": "A weekly teaching requirement: one session of `duration` consecutive\nhours of `subject` for `class`, taught by `teacher`.",
+        "required": [
+          "id",
+          "class",
+          "subject",
+          "teacher",
+          "duration"
+        ],
+        "properties": {
+          "class": {
+            "$ref": "#/components/schemas/ClassId"
+          },
+          "duration": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Length in slots (e.g. 2 for a two-hour PE block).",
+            "minimum": 0
+          },
+          "id": {
+            "$ref": "#/components/schemas/LessonId"
+          },
+          "subject": {
+            "$ref": "#/components/schemas/SubjectId"
+          },
+          "teacher": {
+            "$ref": "#/components/schemas/TeacherId"
+          }
+        }
+      },
+      "LessonId": {
+        "type": "integer",
+        "format": "int32",
+        "minimum": 0
+      },
+      "Placement": {
+        "type": "object",
+        "description": "Where and when a lesson takes place.",
+        "required": [
+          "lesson",
+          "start",
+          "room",
+          "pinned"
+        ],
+        "properties": {
+          "lesson": {
+            "$ref": "#/components/schemas/LessonId"
+          },
+          "pinned": {
+            "type": "boolean",
+            "description": "Pinned placements are kept as-is by re-solves."
+          },
+          "room": {
+            "$ref": "#/components/schemas/RoomId"
+          },
+          "start": {
+            "$ref": "#/components/schemas/Slot"
+          }
+        }
+      },
+      "PlacementEdit": {
+        "type": "object",
+        "description": "A manual change to one session of a draft.",
+        "properties": {
+          "pinned": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Pin or unpin (unchanged if absent)."
+          },
+          "room": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RoomId",
+                "description": "New room (unchanged if absent)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "start": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Slot",
+                "description": "New start slot (unchanged if absent)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "Room": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "capacity"
+        ],
+        "properties": {
+          "capacity": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "id": {
+            "$ref": "#/components/schemas/RoomId"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/RoomKind"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "RoomId": {
+        "type": "integer",
+        "format": "int32",
+        "minimum": 0
+      },
+      "RoomKind": {
+        "type": "string",
+        "enum": [
+          "classroom",
+          "physics_lab",
+          "science_lab",
+          "computer_room",
+          "sports_field",
+          "gym"
+        ]
+      },
+      "SchoolClass": {
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "size"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Short code shown in the UI, e.g. `\"1AC-A\"`."
+          },
+          "id": {
+            "$ref": "#/components/schemas/ClassId"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "Slot": {
+        "type": "object",
+        "description": "One teaching slot: a day and the index of the hour within that day.",
+        "required": [
+          "day",
+          "index"
+        ],
+        "properties": {
+          "day": {
+            "$ref": "#/components/schemas/Weekday"
+          },
+          "index": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "SlotGrid": {
+        "type": "object",
+        "description": "Description of the weekly grid: which hours exist and which are taught.",
+        "required": [
+          "slot_starts",
+          "slot_minutes",
+          "afternoon_start",
+          "closed"
+        ],
+        "properties": {
+          "afternoon_start": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Index of the first afternoon slot (morning = `0..afternoon_start`).",
+            "minimum": 0
+          },
+          "closed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Slot"
+            },
+            "description": "Slots that are not taught (e.g. Wednesday and Saturday afternoons)."
+          },
+          "slot_minutes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Slot length in minutes.",
+            "minimum": 0
+          },
+          "slot_starts": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            },
+            "description": "Start time of each slot of the day, in minutes after midnight."
+          }
+        }
+      },
+      "SolveStats": {
+        "type": "object",
+        "required": [
+          "backend",
+          "elapsed_ms",
+          "soft_penalty",
+          "optimal"
+        ],
+        "properties": {
+          "backend": {
+            "type": "string"
+          },
+          "elapsed_ms": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "optimal": {
+            "type": "boolean",
+            "description": "True when the solver proved the penalty is minimal."
+          },
+          "soft_penalty": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Weighted sum of soft-constraint penalties (0 when not optimised).",
+            "minimum": 0
+          }
+        }
+      },
+      "Strength": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "hard"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "weight",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "soft"
+                ]
+              },
+              "weight": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              }
+            }
+          }
+        ],
+        "description": "Hard constraints must hold; soft ones carry a penalty weight."
+      },
+      "Subject": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "room_kind"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/SubjectId"
+          },
+          "name": {
+            "type": "string"
+          },
+          "room_kind": {
+            "$ref": "#/components/schemas/RoomKind",
+            "description": "Room type required by the subject."
+          }
+        }
+      },
+      "SubjectId": {
+        "type": "integer",
+        "format": "int32",
+        "minimum": 0
+      },
+      "Teacher": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "subjects",
+          "max_weekly_hours"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/TeacherId"
+          },
+          "max_weekly_hours": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Weekly teaching ceiling in hours (contract or legal limit).",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string"
+          },
+          "subjects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubjectId"
+            },
+            "description": "Subjects this teacher is qualified to teach."
+          }
+        }
+      },
+      "TeacherId": {
+        "type": "integer",
+        "format": "int32",
+        "minimum": 0
+      },
+      "Timetable": {
+        "type": "object",
+        "required": [
+          "placements"
+        ],
+        "properties": {
+          "placements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Placement"
+            }
+          }
+        }
+      },
+      "TimetableVersion": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/VersionInfo"
+          },
+          {
+            "type": "object",
+            "required": [
+              "timetable"
+            ],
+            "properties": {
+              "timetable": {
+                "$ref": "#/components/schemas/Timetable"
+              }
+            }
+          }
+        ],
+        "description": "A saved, dated solution. Every solve produces a new draft version; a\nhuman validates it before it is published."
+      },
+      "VersionId": {
+        "type": "integer",
+        "format": "int32",
+        "minimum": 0
+      },
+      "VersionInfo": {
+        "type": "object",
+        "description": "Version metadata, without the placements.",
+        "required": [
+          "id",
+          "label",
+          "backend",
+          "status",
+          "created_at"
+        ],
+        "properties": {
+          "backend": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "$ref": "#/components/schemas/VersionId"
+          },
+          "label": {
+            "type": "string"
+          },
+          "soft_penalty": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "solve_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "status": {
+            "$ref": "#/components/schemas/VersionStatus"
+          }
+        }
+      },
+      "VersionStatus": {
+        "type": "string",
+        "description": "A draft can still be edited (moves, pins); a validated version is frozen.",
+        "enum": [
+          "draft",
+          "validated"
+        ]
+      },
+      "VersionView": {
+        "type": "object",
+        "description": "A version with its hard-constraint check, as shown in \"Semaine type\".",
+        "required": [
+          "version",
+          "violations"
+        ],
+        "properties": {
+          "version": {
+            "$ref": "#/components/schemas/TimetableVersion"
+          },
+          "violations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Violation"
+            }
+          }
+        }
+      },
+      "Violation": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "lesson",
+              "type"
+            ],
+            "properties": {
+              "lesson": {
+                "$ref": "#/components/schemas/LessonId"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "UnknownLesson"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "lesson",
+              "room",
+              "type"
+            ],
+            "properties": {
+              "lesson": {
+                "$ref": "#/components/schemas/LessonId"
+              },
+              "room": {
+                "$ref": "#/components/schemas/RoomId"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "UnknownRoom"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "lesson",
+              "type"
+            ],
+            "properties": {
+              "lesson": {
+                "$ref": "#/components/schemas/LessonId"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "NotPlaced"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "lesson",
+              "type"
+            ],
+            "properties": {
+              "lesson": {
+                "$ref": "#/components/schemas/LessonId"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "PlacedTwice"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "lesson",
+              "start",
+              "type"
+            ],
+            "properties": {
+              "lesson": {
+                "$ref": "#/components/schemas/LessonId"
+              },
+              "start": {
+                "$ref": "#/components/schemas/Slot"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "OutsideGrid"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "class",
+              "slot",
+              "lessons",
+              "type"
+            ],
+            "properties": {
+              "class": {
+                "$ref": "#/components/schemas/ClassId"
+              },
+              "lessons": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/LessonId"
+                }
+              },
+              "slot": {
+                "$ref": "#/components/schemas/Slot"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "ClassClash"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "teacher",
+              "slot",
+              "lessons",
+              "type"
+            ],
+            "properties": {
+              "lessons": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/LessonId"
+                }
+              },
+              "slot": {
+                "$ref": "#/components/schemas/Slot"
+              },
+              "teacher": {
+                "$ref": "#/components/schemas/TeacherId"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "TeacherClash"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "room",
+              "slot",
+              "lessons",
+              "type"
+            ],
+            "properties": {
+              "lessons": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/LessonId"
+                }
+              },
+              "room": {
+                "$ref": "#/components/schemas/RoomId"
+              },
+              "slot": {
+                "$ref": "#/components/schemas/Slot"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "RoomClash"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "lesson",
+              "room",
+              "type"
+            ],
+            "properties": {
+              "lesson": {
+                "$ref": "#/components/schemas/LessonId"
+              },
+              "room": {
+                "$ref": "#/components/schemas/RoomId"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "WrongRoomKind"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "lesson",
+              "room",
+              "capacity",
+              "students",
+              "type"
+            ],
+            "properties": {
+              "capacity": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "lesson": {
+                "$ref": "#/components/schemas/LessonId"
+              },
+              "room": {
+                "$ref": "#/components/schemas/RoomId"
+              },
+              "students": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "RoomTooSmall"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "lesson",
+              "teacher",
+              "type"
+            ],
+            "properties": {
+              "lesson": {
+                "$ref": "#/components/schemas/LessonId"
+              },
+              "teacher": {
+                "$ref": "#/components/schemas/TeacherId"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "TeacherNotQualified"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "lesson",
+              "teacher",
+              "slot",
+              "type"
+            ],
+            "properties": {
+              "lesson": {
+                "$ref": "#/components/schemas/LessonId"
+              },
+              "slot": {
+                "$ref": "#/components/schemas/Slot"
+              },
+              "teacher": {
+                "$ref": "#/components/schemas/TeacherId"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "TeacherUnavailable"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "teacher",
+              "hours",
+              "max",
+              "type"
+            ],
+            "properties": {
+              "hours": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "max": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "teacher": {
+                "$ref": "#/components/schemas/TeacherId"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "TeacherOverloaded"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "VolumeGap": {
+        "type": "object",
+        "description": "Gap between the target and the planned volume, for the \"Volume annuel\" panel.",
+        "required": [
+          "class",
+          "subject",
+          "target_minutes",
+          "planned_minutes"
+        ],
+        "properties": {
+          "class": {
+            "$ref": "#/components/schemas/ClassId"
+          },
+          "planned_minutes": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "subject": {
+            "$ref": "#/components/schemas/SubjectId"
+          },
+          "target_minutes": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "VolumeLine": {
+        "type": "object",
+        "required": [
+          "class",
+          "subject",
+          "planned_minutes"
+        ],
+        "properties": {
+          "class": {
+            "$ref": "#/components/schemas/ClassId"
+          },
+          "planned_minutes": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "subject": {
+            "$ref": "#/components/schemas/SubjectId"
+          }
+        }
+      },
+      "Weekday": {
+        "type": "string",
+        "description": "School days. Sunday is never a teaching day.",
+        "enum": [
+          "MON",
+          "TUE",
+          "WED",
+          "THU",
+          "FRI",
+          "SAT"
+        ]
+      }
+    }
+  }
+}

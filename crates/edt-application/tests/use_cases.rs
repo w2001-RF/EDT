@@ -19,7 +19,9 @@ async fn seeded_store() -> SqlStore {
 #[tokio::test]
 async fn demo_data_round_trips() {
     let store = seeded_store().await;
-    let loaded = load_instance(&store).await.unwrap();
+    let mut loaded = load_instance(&store).await.unwrap();
+    assert!(loaded.grid.is_some());
+    loaded.grid = None;
     let expected = demo::instance();
     assert_eq!(loaded.lessons, expected.lessons);
     assert_eq!(loaded.teachers, expected.teachers);
@@ -219,4 +221,47 @@ async fn cpsat_solves_the_demo_school() {
         .unwrap();
     assert!(r2.violations.is_empty());
     assert_eq!(r2.label, "v2");
+}
+
+#[tokio::test]
+async fn exports_the_school_to_fet() {
+    let store = seeded_store().await;
+    let r = generate_weekly(&store, Arc::new(GreedyBackend), &GenerateOptions::default())
+        .await
+        .unwrap();
+    edit_placement(
+        &store,
+        r.version,
+        demo::lessons()[0].id,
+        &PlacementEdit {
+            start: None,
+            room: None,
+            pinned: Some(true),
+        },
+    )
+    .await
+    .unwrap();
+    let fet = export_fet(&store).await.unwrap();
+    assert!(fet.starts_with("<?xml"));
+    assert!(fet.trim_end().ends_with("</fet>"));
+    let count = |tag: &str| fet.matches(tag).count();
+    assert_eq!(count("<Activity>"), demo::lessons().len());
+    assert_eq!(
+        count("<ConstraintActivityPreferredRooms>"),
+        demo::lessons().len()
+    );
+    assert_eq!(count("<Year>"), 5);
+    assert_eq!(
+        count("<Number_of_Hours>9</Number_of_Hours>"),
+        1,
+        "8 slots + lunch"
+    );
+    // Lunch on 6 days + Wednesday and Saturday afternoons (4 slots each).
+    assert!(fet.contains("<Number_of_Break_Times>14</Number_of_Break_Times>"));
+    assert_eq!(count("<ConstraintTeacherNotAvailableTimes>"), 1);
+    assert_eq!(
+        count("<Permanently_Locked>true</Permanently_Locked>"),
+        2,
+        "time + room of the pinned session"
+    );
 }

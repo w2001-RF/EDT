@@ -1,7 +1,12 @@
 target
-node_modules
 **/node_modules
+**/dist
+**/.venv
+**/__pycache__
+packages/validator-wasm/pkg
 .git
+.github
 docs
 *.sqlite
-.venv
+edt.toml
+.env

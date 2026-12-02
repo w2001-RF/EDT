@@ -69,7 +69,7 @@ pub fn ecole_plus_2026_2027() -> SchoolCalendar {
                 d(2027, 5, 1),
                 d(2027, 5, 1),
             ),
-            e("Ramadan", Ramadan, d(2027, 2, 9), d(2027, 3, 9)),
+            e("Ramadan", Ramadan, d(2027, 2, 8), d(2027, 3, 9)),
             e(
                 "Aïd Al-Fitr",
                 ProvisionalHoliday,

@@ -5,6 +5,15 @@
   "type": "module",
   "main": "src/index.ts",
   "scripts": {
+    "test": "vitest run",
     "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@edt/api-client": "workspace:*",
+    "@edt/core": "workspace:*",
+    "mobx": "^7.1.8"
+  },
+  "devDependencies": {
+    "vitest": "^5.1.2"
   }
 }

@@ -5,6 +5,13 @@
   "type": "module",
   "main": "src/index.ts",
   "scripts": {
+    "generate": "cargo run -q -p edt-api -- openapi > openapi.json && openapi-typescript openapi.json -o src/schema.d.ts",
     "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "openapi-fetch": "^0.17.0"
+  },
+  "devDependencies": {
+    "openapi-typescript": "^7.13.0"
   }
 }

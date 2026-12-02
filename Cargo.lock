@@ -768,6 +768,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "edt-validator-wasm"
+version = "0.1.0"
+dependencies = [
+ "edt-domain",
+ "edt-validator",
+ "serde_json",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "edt-worker"
 version = "0.1.0"
 dependencies = [

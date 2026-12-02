@@ -2,6 +2,7 @@
 //! calendar. Knows the domain traits only, never a concrete database.
 
 pub mod demo;
+pub mod fet;
 pub mod use_cases;
 
 use edt_domain::repository::*;

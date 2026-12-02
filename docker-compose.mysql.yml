@@ -1,0 +1,30 @@
+# Override: run the API on MySQL 8.4 instead of PostgreSQL.
+#   docker compose -f docker-compose.yml -f docker-compose.mysql.yml up -d --build
+#   docker compose -f docker-compose.yml -f docker-compose.mysql.yml run --rm api seed-demo
+services:
+  api:
+    environment:
+      EDT_DATABASE_URL: mysql://edt:${EDT_DB_PASSWORD:-edt}@mysql:3306/edt
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: edt
+      MYSQL_USER: edt
+      MYSQL_PASSWORD: ${EDT_DB_PASSWORD:-edt}
+      MYSQL_ROOT_PASSWORD: ${EDT_MYSQL_ROOT_PASSWORD:-root}
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    volumes:
+      - mysqldata:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+volumes:
+  mysqldata:

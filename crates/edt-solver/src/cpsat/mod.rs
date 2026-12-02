@@ -180,13 +180,68 @@ impl TimetableBackend for CpSatBackend {
                     constraints,
                 })
             }
-            "UNKNOWN" => Err(SolveError::Timeout),
+            // No solution reported in time (slow machine, heavy load): never
+            // return worse than the warm start when it is a valid timetable.
+            "UNKNOWN" => match hint_fallback(instance, params, &built.proto) {
+                Some(soft_penalty) => Ok(Solution {
+                    timetable: params.hint.clone(),
+                    stats: SolveStats {
+                        backend: self.name(),
+                        elapsed_ms: started.elapsed().as_millis() as u64,
+                        soft_penalty,
+                        optimal: false,
+                    },
+                }),
+                None => Err(SolveError::Timeout),
+            },
             other => Err(SolveError::invalid(format!(
                 "CP-SAT status {other}: {}",
                 response.solution_info
             ))),
         }
     }
+}
+
+/// The warm start's soft penalty if it is a complete, valid timetable.
+/// The penalty is the model objective evaluated on the (complete) hint.
+fn hint_fallback(
+    instance: &Instance,
+    params: &SolveParams,
+    proto: &proto::CpModelProto,
+) -> Option<u64> {
+    let hint = &params.hint;
+    let complete = hint.placements.len() == instance.lessons.len();
+    if !complete || !edt_validator::validate(instance, hint).is_empty() {
+        return None;
+    }
+    let values: std::collections::HashMap<i32, i64> = proto
+        .solution_hint
+        .as_ref()
+        .map(|h| {
+            h.vars
+                .iter()
+                .copied()
+                .zip(h.values.iter().copied())
+                .collect()
+        })
+        .unwrap_or_default();
+    let value = |r: i32| {
+        if r >= 0 {
+            values.get(&r).copied()
+        } else {
+            values.get(&(-r - 1)).map(|v| -v)
+        }
+    };
+    let penalty = match &proto.objective {
+        Some(o) => o
+            .vars
+            .iter()
+            .zip(&o.coeffs)
+            .map(|(r, c)| value(*r).map(|v| v * c))
+            .sum::<Option<i64>>()?,
+        None => 0,
+    };
+    Some(penalty.max(0) as u64)
 }
 
 impl CpSatBackend {

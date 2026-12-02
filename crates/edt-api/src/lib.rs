@@ -46,6 +46,7 @@ pub struct AppState {
         edit_placement,
         validate_version,
         export_csv,
+        export_fet,
         calendar,
         annual
     ),
@@ -57,6 +58,7 @@ pub fn router(state: AppState, web_dir: Option<PathBuf>) -> Router {
     let api = Router::new()
         .route("/openapi.json", get(|| async { Json(ApiDoc::openapi()) }))
         .route("/instance", get(instance))
+        .route("/instance/export.fet", get(export_fet))
         .route("/timetables", get(list_versions))
         .route("/timetables/generate", post(generate))
         .route("/timetables/latest", get(latest))
@@ -340,4 +342,25 @@ async fn annual(State(s): State<AppState>) -> ApiResult<AnnualReport> {
     Ok(Json(
         use_cases::expand_calendar(&s.store, &s.calendar, &targets).await?,
     ))
+}
+
+/// The school as a FET file, to benchmark against FET (`fet-cl`).
+#[utoipa::path(
+    get,
+    path = "/api/instance/export.fet",
+    responses((status = 200, content_type = "application/xml", body = String))
+)]
+async fn export_fet(State(s): State<AppState>) -> Result<Response, ApiError> {
+    let xml = use_cases::export_fet(&s.store).await?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, "application/xml; charset=utf-8"),
+            (
+                header::CONTENT_DISPOSITION,
+                "attachment; filename=\"ecole-plus.fet\"",
+            ),
+        ],
+        xml,
+    )
+        .into_response())
 }

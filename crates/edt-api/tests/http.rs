@@ -143,6 +143,11 @@ async fn end_to_end_generate_edit_validate_export() {
     let (s, _) = call(&app, "GET", "/api/timetables/999", None).await;
     assert_eq!(s, StatusCode::NOT_FOUND);
 
+    let (s, ctype, fet) = raw(&app, "GET", "/api/instance/export.fet", None).await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(ctype.starts_with("application/xml"), "{ctype}");
+    assert!(String::from_utf8_lossy(&fet).contains("<Activities_List>"));
+
     let (s, cal) = call(&app, "GET", "/api/calendar", None).await;
     assert_eq!(s, StatusCode::OK);
     assert_eq!(cal["first_day"], "2026-09-07");
@@ -165,6 +170,7 @@ async fn openapi_document_lists_every_route() {
     for p in [
         "/health",
         "/api/instance",
+        "/api/instance/export.fet",
         "/api/timetables",
         "/api/timetables/generate",
         "/api/timetables/latest",

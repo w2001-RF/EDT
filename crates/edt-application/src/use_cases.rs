@@ -15,7 +15,8 @@ use std::time::Duration;
 /// Loads the full problem instance from storage.
 pub async fn load_instance<S: SchoolStore>(store: &S) -> AppResult<Instance> {
     Ok(Instance {
-        grid: None,
+        // Clients draw the grid from this (times, closed afternoons).
+        grid: Some(edt_domain::SlotGrid::ecole_plus()),
         teachers: store.all_teachers().await?,
         rooms: store.all_rooms().await?,
         classes: store.all_classes().await?,
@@ -191,6 +192,18 @@ pub async fn validate_version<S: SchoolStore>(store: &S, id: VersionId) -> AppRe
     }
     store.set_status(id, VersionStatus::Validated).await?;
     version_view(store, Some(id)).await
+}
+
+/// The school as a FET file (pinned sessions of the latest version locked),
+/// to compare our engine with FET run from the command line.
+pub async fn export_fet<S: SchoolStore>(store: &S) -> AppResult<String> {
+    let instance = load_instance(store).await?;
+    let latest = store.latest_version().await?;
+    Ok(crate::fet::to_fet(
+        &instance,
+        "École Plus",
+        latest.as_ref().map(|v| &v.timetable),
+    ))
 }
 
 /// CSV export of one class's week (semicolon-separated, opens in Excel FR).
