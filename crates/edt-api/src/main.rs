@@ -1,8 +1,7 @@
-//! `edt-api [serve|migrate|seed-demo]`
+//! `edt-api [serve|migrate|seed-demo|openapi]`
 
 use edt_api::{AppState, config::Config, router};
 use edt_persistence::SqlStore;
-use edt_solver::greedy::GreedyBackend;
 use std::process::ExitCode;
 use std::sync::Arc;
 
@@ -20,6 +19,17 @@ async fn main() -> ExitCode {
         .init();
 
     let command = std::env::args().nth(1).unwrap_or_else(|| "serve".into());
+    if command == "openapi" {
+        // Source of the generated TypeScript types (packages/api-client).
+        use utoipa::OpenApi;
+        println!(
+            "{}",
+            edt_api::ApiDoc::openapi()
+                .to_pretty_json()
+                .expect("serialisable spec")
+        );
+        return ExitCode::SUCCESS;
+    }
     match run(&command, config).await {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
@@ -47,12 +57,17 @@ async fn run(command: &str, config: Config) -> Result<(), Box<dyn std::error::Er
             }
             let state = AppState {
                 store,
-                backend: Arc::new(GreedyBackend),
+                backend: config.backend(),
                 calendar: Arc::new(edt_calendar::presets::ecole_plus_2026_2027()),
             };
+            let state_solver = state.backend.name();
             let app = router(state, config.web_dir.clone());
             let listener = tokio::net::TcpListener::bind(&config.bind).await?;
-            tracing::info!("listening on http://{}", listener.local_addr()?);
+            tracing::info!(
+                solver = state_solver,
+                "listening on http://{}",
+                listener.local_addr()?
+            );
             axum::serve(listener, app)
                 .with_graceful_shutdown(async {
                     let _ = tokio::signal::ctrl_c().await;
@@ -60,9 +75,10 @@ async fn run(command: &str, config: Config) -> Result<(), Box<dyn std::error::Er
                 .await?;
         }
         other => {
-            return Err(
-                format!("unknown command {other:?} (expected serve, migrate or seed-demo)").into(),
-            );
+            return Err(format!(
+                "unknown command {other:?} (expected serve, migrate or seed-demo)"
+            )
+            .into());
         }
     }
     Ok(())

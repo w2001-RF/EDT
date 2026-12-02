@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 /// School days. Sunday is never a teaching day.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum Weekday {
     Mon,
@@ -50,6 +51,7 @@ impl Weekday {
 
 /// One teaching slot: a day and the index of the hour within that day.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Slot {
     pub day: Weekday,
     pub index: u8,
@@ -63,6 +65,7 @@ impl Slot {
 
 /// Description of the weekly grid: which hours exist and which are taught.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct SlotGrid {
     /// Start time of each slot of the day, in minutes after midnight.
     pub slot_starts: Vec<u16>,

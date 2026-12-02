@@ -7,9 +7,13 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+utoipa = { workspace = true, optional = true }
 edt-domain.workspace = true
 chrono.workspace = true
 serde.workspace = true
+
+[features]
+openapi = ["dep:utoipa", "edt-domain/openapi"]
 
 [lints]
 workspace = true

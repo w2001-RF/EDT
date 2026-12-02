@@ -10,6 +10,10 @@ rust-version.workspace = true
 chrono.workspace = true
 serde.workspace = true
 thiserror.workspace = true
+utoipa = { workspace = true, optional = true }
+
+[features]
+openapi = ["dep:utoipa"]
 
 [dev-dependencies]
 serde_json.workspace = true

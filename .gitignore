@@ -31,3 +31,6 @@ __pycache__/
 !.vscode/extensions.json
 .DS_Store
 Thumbs.db
+
+# Local configuration (each machine has its own)
+/edt.toml

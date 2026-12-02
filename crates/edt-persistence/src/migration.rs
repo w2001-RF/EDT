@@ -9,12 +9,19 @@ pub struct Migrator;
 #[sea_orm_migration::async_trait::async_trait]
 impl MigratorTrait for Migrator {
     fn migrations() -> Vec<Box<dyn MigrationTrait>> {
-        vec![Box::new(M0001Init)]
+        vec![Box::new(M0001Init), Box::new(M0002VersionStatus)]
     }
 }
 
-#[derive(DeriveMigrationName)]
+// Names are explicit: `DeriveMigrationName` uses the file name, and several
+// migrations share this file. Never rename a shipped migration.
 struct M0001Init;
+
+impl MigrationName for M0001Init {
+    fn name(&self) -> &str {
+        "m0001_init"
+    }
+}
 
 #[derive(DeriveIden)]
 enum Subjects {
@@ -224,6 +231,62 @@ impl MigrationTrait for M0001Init {
             Subjects::Table.into_iden(),
         ] {
             m.drop_table(Table::drop().table(t).to_owned()).await?;
+        }
+        Ok(())
+    }
+}
+
+/// Version status (draft / validated) and solve statistics.
+struct M0002VersionStatus;
+
+impl MigrationName for M0002VersionStatus {
+    fn name(&self) -> &str {
+        "m0002_version_status"
+    }
+}
+
+#[derive(DeriveIden)]
+enum VersionCols {
+    #[sea_orm(iden = "timetable_versions")]
+    Table,
+    Status,
+    SolveMs,
+    SoftPenalty,
+}
+
+#[sea_orm_migration::async_trait::async_trait]
+impl MigrationTrait for M0002VersionStatus {
+    async fn up(&self, m: &SchemaManager) -> Result<(), DbErr> {
+        // One column per statement: SQLite cannot add several at once.
+        for col in [
+            string(VersionCols::Status).default("draft").to_owned(),
+            big_integer_null(VersionCols::SolveMs),
+            big_integer_null(VersionCols::SoftPenalty),
+        ] {
+            m.alter_table(
+                Table::alter()
+                    .table(VersionCols::Table)
+                    .add_column(col)
+                    .to_owned(),
+            )
+            .await?;
+        }
+        Ok(())
+    }
+
+    async fn down(&self, m: &SchemaManager) -> Result<(), DbErr> {
+        for col in [
+            VersionCols::SoftPenalty,
+            VersionCols::SolveMs,
+            VersionCols::Status,
+        ] {
+            m.alter_table(
+                Table::alter()
+                    .table(VersionCols::Table)
+                    .drop_column(col)
+                    .to_owned(),
+            )
+            .await?;
         }
         Ok(())
     }

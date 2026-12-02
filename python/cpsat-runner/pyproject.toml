@@ -1,0 +1,23 @@
+[project]
+name = "edt-cpsat-runner"
+version = "0.1.0"
+description = "Runs an OR-Tools CP-SAT model built by the Rust engine (CpModelProto as JSON on stdin, CpSolverResponse as JSON on stdout)"
+requires-python = ">=3.12"
+dependencies = [
+    "ortools>=9.12",
+]
+
+[project.scripts]
+cpsat-runner = "cpsat_runner:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/cpsat_runner"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]

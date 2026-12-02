@@ -3,8 +3,10 @@ use edt_calendar::presets::ecole_plus_2026_2027;
 use edt_domain::repository::TimetableRepository;
 use edt_domain::*;
 use edt_persistence::SqlStore;
+use edt_solver::cpsat::CpSatBackend;
 use edt_solver::greedy::GreedyBackend;
 use std::collections::BTreeMap;
+use std::path::Path;
 use std::sync::Arc;
 
 async fn seeded_store() -> SqlStore {
@@ -29,7 +31,9 @@ async fn generates_a_valid_version_and_keeps_pins() {
     let store = seeded_store().await;
     let backend = Arc::new(GreedyBackend);
 
-    let r1 = generate_weekly(&store, backend.clone()).await.unwrap();
+    let r1 = generate_weekly(&store, backend.clone(), &GenerateOptions::default())
+        .await
+        .unwrap();
     assert_eq!(r1.label, "v1");
     assert_eq!(r1.placed, demo::lessons().len());
     assert!(r1.violations.is_empty(), "{:?}", r1.violations);
@@ -41,12 +45,17 @@ async fn generates_a_valid_version_and_keeps_pins() {
         ..tt.placements[10].clone()
     };
     tt.placements[10] = pinned.clone();
-    store
-        .save_version("v1-pinned", "manual", &tt)
+    let manual = NewVersion {
+        label: "v1-pinned".into(),
+        backend: "manual".into(),
+        solve_ms: None,
+        soft_penalty: None,
+    };
+    store.save_version(&manual, &tt).await.unwrap();
+
+    let r2 = generate_weekly(&store, backend, &GenerateOptions::default())
         .await
         .unwrap();
-
-    let r2 = generate_weekly(&store, backend).await.unwrap();
     assert_eq!(r2.pinned_kept, 1);
     assert!(r2.violations.is_empty());
     let latest = latest_timetable(&store).await.unwrap();
@@ -56,7 +65,7 @@ async fn generates_a_valid_version_and_keeps_pins() {
 #[tokio::test]
 async fn expands_over_the_year() {
     let store = seeded_store().await;
-    generate_weekly(&store, Arc::new(GreedyBackend))
+    generate_weekly(&store, Arc::new(GreedyBackend), &GenerateOptions::default())
         .await
         .unwrap();
     let target = BTreeMap::from([((ClassId(1), SubjectId(1)), 200 * 60)]);
@@ -75,4 +84,139 @@ async fn expands_over_the_year() {
             .iter()
             .any(|v| v.class == ClassId(1) && v.subject == SubjectId(1))
     );
+}
+
+#[tokio::test]
+async fn edit_validate_and_export_a_draft() {
+    let store = seeded_store().await;
+    let r = generate_weekly(&store, Arc::new(GreedyBackend), &GenerateOptions::default())
+        .await
+        .unwrap();
+    let view = version_view(&store, None).await.unwrap();
+    assert_eq!(view.version.info.status, VersionStatus::Draft);
+    let lessons = demo::lessons();
+    let duration = |id: LessonId| lessons.iter().find(|l| l.id == id).unwrap().duration;
+    let first = view
+        .version
+        .timetable
+        .placements
+        .iter()
+        .find(|p| duration(p.lesson) == 1)
+        .unwrap()
+        .clone();
+
+    // Pin, then move onto another lesson of the same class: a clash is reported.
+    let pinned = edit_placement(
+        &store,
+        r.version,
+        first.lesson,
+        &PlacementEdit {
+            start: None,
+            room: None,
+            pinned: Some(true),
+        },
+    )
+    .await
+    .unwrap();
+    assert!(pinned.violations.is_empty());
+    let lesson = demo::lessons()
+        .into_iter()
+        .find(|l| l.id == first.lesson)
+        .unwrap();
+    let other = view
+        .version
+        .timetable
+        .placements
+        .iter()
+        .find(|p| {
+            p.lesson != first.lesson
+                && demo::lessons().iter().any(|l| {
+                    l.id == p.lesson && l.class == lesson.class && l.duration == lesson.duration
+                })
+        })
+        .unwrap();
+    let clash = edit_placement(
+        &store,
+        r.version,
+        first.lesson,
+        &PlacementEdit {
+            start: Some(other.start),
+            room: None,
+            pinned: None,
+        },
+    )
+    .await
+    .unwrap();
+    assert!(!clash.violations.is_empty());
+    assert!(matches!(
+        validate_version(&store, r.version).await,
+        Err(edt_application::AppError::Conflict(_))
+    ));
+
+    // Move it back: valid again, then freeze it.
+    edit_placement(
+        &store,
+        r.version,
+        first.lesson,
+        &PlacementEdit {
+            start: Some(first.start),
+            room: None,
+            pinned: None,
+        },
+    )
+    .await
+    .unwrap();
+    let validated = validate_version(&store, r.version).await.unwrap();
+    assert_eq!(validated.version.info.status, VersionStatus::Validated);
+    assert!(matches!(
+        edit_placement(
+            &store,
+            r.version,
+            first.lesson,
+            &PlacementEdit {
+                start: None,
+                room: None,
+                pinned: Some(false)
+            }
+        )
+        .await,
+        Err(edt_application::AppError::Conflict(_))
+    ));
+
+    let csv = export_class_csv(&store, r.version, ClassId(1))
+        .await
+        .unwrap();
+    assert!(csv.starts_with("\u{feff}Classe;Jour"));
+    assert_eq!(
+        csv.lines().count(),
+        1 + 27,
+        "header + 27 sessions for 1AC-A"
+    );
+}
+
+#[tokio::test]
+async fn cpsat_solves_the_demo_school() {
+    let runner = CpSatBackend::from_runner_dir(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../python/cpsat-runner"),
+    );
+    if !runner.is_installed() {
+        eprintln!("CP-SAT runner not installed: test skipped");
+        return;
+    }
+    let store = seeded_store().await;
+    let opts = GenerateOptions {
+        time_limit_s: Some(10),
+    };
+    let r1 = generate_weekly(&store, Arc::new(runner.clone()), &opts)
+        .await
+        .unwrap();
+    assert_eq!(r1.stats.backend, "cpsat");
+    assert_eq!(r1.placed, demo::lessons().len());
+    assert!(r1.violations.is_empty(), "{:?}", r1.violations);
+    // Second run starts from the first (hint) and keeps nothing pinned.
+    let r2 = generate_weekly(&store, Arc::new(runner), &opts)
+        .await
+        .unwrap();
+    assert!(r2.violations.is_empty());
+    assert_eq!(r2.label, "v2");
 }

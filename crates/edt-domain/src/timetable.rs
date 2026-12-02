@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 /// Everything a backend needs to build a weekly timetable.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Instance {
     pub grid: Option<SlotGrid>,
     pub teachers: Vec<Teacher>,
@@ -53,6 +54,7 @@ impl Instance {
 
 /// Where and when a lesson takes place.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Placement {
     pub lesson: LessonId,
     pub start: Slot,
@@ -62,17 +64,66 @@ pub struct Placement {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Timetable {
     pub placements: Vec<Placement>,
 }
 
-/// A saved, dated solution. Every solve produces a new version; a human
-/// validates it before it is published.
+/// A draft can still be edited (moves, pins); a validated version is frozen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum VersionStatus {
+    Draft,
+    Validated,
+}
+
+impl VersionStatus {
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Draft => "draft",
+            Self::Validated => "validated",
+        }
+    }
+
+    pub fn from_code(code: &str) -> Option<Self> {
+        match code {
+            "draft" => Some(Self::Draft),
+            "validated" => Some(Self::Validated),
+            _ => None,
+        }
+    }
+}
+
+/// What is recorded when a version is created.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TimetableVersion {
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct NewVersion {
+    pub label: String,
+    pub backend: String,
+    pub solve_ms: Option<u64>,
+    pub soft_penalty: Option<u64>,
+}
+
+/// Version metadata, without the placements.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct VersionInfo {
     pub id: VersionId,
     pub label: String,
     pub backend: String,
+    pub status: VersionStatus,
     pub created_at: chrono::DateTime<chrono::Utc>,
+    pub solve_ms: Option<u64>,
+    pub soft_penalty: Option<u64>,
+}
+
+/// A saved, dated solution. Every solve produces a new draft version; a
+/// human validates it before it is published.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct TimetableVersion {
+    #[serde(flatten)]
+    pub info: VersionInfo,
     pub timetable: Timetable,
 }

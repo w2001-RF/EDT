@@ -145,7 +145,7 @@ fn reports_infeasibility_when_no_room_fits() {
     let mut inst = instance();
     inst.rooms.retain(|r| r.kind != RoomKind::PhysicsLab);
     match GreedyBackend.solve(&inst, &SolveParams::default()) {
-        Err(SolveError::Infeasible { conflicting, .. }) => assert_eq!(conflicting.len(), 4),
+        Err(SolveError::Infeasible { lessons, .. }) => assert_eq!(lessons.len(), 4),
         other => panic!("expected infeasible, got {other:?}"),
     }
 }

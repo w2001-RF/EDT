@@ -8,7 +8,7 @@ use edt_domain::repository::*;
 use edt_domain::*;
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, ConnectOptions, Database, DatabaseConnection, DbBackend, DbErr,
-    EntityTrait, NotSet, QueryFilter, QueryOrder, Set, TransactionTrait,
+    EntityTrait, NotSet, QueryFilter, QueryOrder, Set, TransactionTrait, sea_query::Expr,
 };
 use sea_orm_migration::MigratorTrait;
 use std::sync::Arc;
@@ -59,6 +59,19 @@ impl SqlStore {
             opts.max_connections(1);
         }
         opts.sqlx_logging(false);
+        // Some MySQL installs (e.g. WAMP) default to MyISAM, which ignores
+        // transactions and limits keys to 1000 bytes. Force InnoDB on every
+        // pooled connection, including for SeaORM's migration table.
+        opts.map_sqlx_mysql_pool_opts(|pool| {
+            pool.after_connect(|conn, _meta| {
+                Box::pin(async move {
+                    use sea_orm::sqlx::Executor;
+                    conn.execute("SET SESSION default_storage_engine = InnoDB")
+                        .await
+                        .map(|_| ())
+                })
+            })
+        });
         let db = Database::connect(opts).await.map_err(db_err)?;
         Ok(Self {
             db,
@@ -111,6 +124,19 @@ impl SqlStore {
         })
     }
 
+    fn version_info(m: &timetable_version::Model) -> RepoResult<VersionInfo> {
+        Ok(VersionInfo {
+            id: VersionId(to_u32(m.id, "version id")?),
+            label: m.label.clone(),
+            backend: m.backend.clone(),
+            status: VersionStatus::from_code(&m.status)
+                .ok_or_else(|| corrupt(format!("status {}", m.status)))?,
+            created_at: m.created_at,
+            solve_ms: m.solve_ms.map(i64::unsigned_abs),
+            soft_penalty: m.soft_penalty.map(i64::unsigned_abs),
+        })
+    }
+
     pub(crate) async fn load_version(
         &self,
         m: timetable_version::Model,
@@ -135,10 +161,7 @@ impl SqlStore {
             })
             .collect::<RepoResult<Vec<_>>>()?;
         Ok(TimetableVersion {
-            id: VersionId(to_u32(m.id, "version id")?),
-            label: m.label,
-            backend: m.backend,
-            created_at: m.created_at,
+            info: Self::version_info(&m)?,
             timetable: Timetable { placements },
         })
     }
@@ -393,19 +416,21 @@ impl ConstraintRepository for SqlStore {
     }
 }
 
+fn opt_i64(v: Option<u64>) -> Option<i64> {
+    v.map(|x| i64::try_from(x).unwrap_or(i64::MAX))
+}
+
 impl TimetableRepository for SqlStore {
-    async fn save_version(
-        &self,
-        label: &str,
-        backend: &str,
-        tt: &Timetable,
-    ) -> RepoResult<VersionId> {
+    async fn save_version(&self, version: &NewVersion, tt: &Timetable) -> RepoResult<VersionId> {
         let txn = self.db.begin().await.map_err(db_err)?;
         let v = timetable_version::ActiveModel {
             id: NotSet,
-            label: Set(label.to_owned()),
-            backend: Set(backend.to_owned()),
+            label: Set(version.label.clone()),
+            backend: Set(version.backend.clone()),
             created_at: Set(chrono::Utc::now()),
+            status: Set(VersionStatus::Draft.code().to_owned()),
+            solve_ms: Set(opt_i64(version.solve_ms)),
+            soft_penalty: Set(opt_i64(version.soft_penalty)),
         }
         .insert(&txn)
         .await
@@ -448,5 +473,55 @@ impl TimetableRepository for SqlStore {
             Some(m) => Ok(Some(self.load_version(m).await?)),
             None => Ok(None),
         }
+    }
+
+    async fn list_versions(&self) -> RepoResult<Vec<VersionInfo>> {
+        timetable_version::Entity::find()
+            .order_by_desc(timetable_version::Column::Id)
+            .all(&self.db)
+            .await
+            .map_err(db_err)?
+            .iter()
+            .map(Self::version_info)
+            .collect()
+    }
+
+    async fn update_placement(&self, vid: VersionId, p: &Placement) -> RepoResult<()> {
+        let res = placement::Entity::update_many()
+            .col_expr(
+                placement::Column::Day,
+                Expr::value(i32::from(p.start.day.index())),
+            )
+            .col_expr(
+                placement::Column::SlotIndex,
+                Expr::value(i32::from(p.start.index)),
+            )
+            .col_expr(placement::Column::RoomId, Expr::value(id(p.room.0)))
+            .col_expr(placement::Column::Pinned, Expr::value(p.pinned))
+            .filter(placement::Column::VersionId.eq(id(vid.0)))
+            .filter(placement::Column::LessonId.eq(id(p.lesson.0)))
+            .exec(&self.db)
+            .await
+            .map_err(db_err)?;
+        if res.rows_affected == 0 {
+            return Err(RepositoryError::NotFound(format!("{} in {vid}", p.lesson)));
+        }
+        Ok(())
+    }
+
+    async fn set_status(&self, vid: VersionId, status: VersionStatus) -> RepoResult<()> {
+        let res = timetable_version::Entity::update_many()
+            .col_expr(
+                timetable_version::Column::Status,
+                Expr::value(status.code()),
+            )
+            .filter(timetable_version::Column::Id.eq(id(vid.0)))
+            .exec(&self.db)
+            .await
+            .map_err(db_err)?;
+        if res.rows_affected == 0 {
+            return Err(RepositoryError::NotFound(vid.to_string()));
+        }
+        Ok(())
     }
 }

@@ -35,6 +35,9 @@ jobs:
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
+      - uses: astral-sh/setup-uv@v6
+      - name: Install the CP-SAT runner (enables the CP-SAT tests)
+        run: cd python/cpsat-runner && uv sync --locked
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
@@ -58,3 +61,4 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       - run: cd python/ai-service && uv sync --locked
       - run: cd python/data-pipelines && uv sync --locked
+      - run: cd python/cpsat-runner && uv sync --locked && uv run --frozen pytest -q

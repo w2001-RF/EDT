@@ -11,11 +11,13 @@ name = "edt-api"
 path = "src/main.rs"
 
 [dependencies]
-edt-domain.workspace = true
-edt-application.workspace = true
+edt-domain = { workspace = true, features = ["openapi"] }
+edt-application = { workspace = true, features = ["openapi"] }
 edt-persistence.workspace = true
-edt-solver.workspace = true
-edt-calendar.workspace = true
+edt-solver = { workspace = true, features = ["openapi"] }
+edt-calendar = { workspace = true, features = ["openapi"] }
+edt-validator = { workspace = true, features = ["openapi"] }
+utoipa.workspace = true
 chrono.workspace = true
 serde.workspace = true
 serde_json.workspace = true

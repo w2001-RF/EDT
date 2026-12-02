@@ -7,6 +7,7 @@ use crate::time::Weekday;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum HalfDay {
     Morning,
@@ -15,6 +16,7 @@ pub enum HalfDay {
 
 /// Hard constraints must hold; soft ones carry a penalty weight.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Strength {
     Hard,
@@ -22,6 +24,7 @@ pub enum Strength {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(tag = "type")]
 pub enum ConstraintSpec {
     /// The teacher cannot teach on this day (whole day if `half_day` is `None`).
@@ -69,6 +72,7 @@ impl ConstraintSpec {
 /// A constraint as stored: the structured form plus the original sentence
 /// typed by the user, kept for audit.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct RecordedConstraint {
     pub spec: ConstraintSpec,
     pub source_text: Option<String>,

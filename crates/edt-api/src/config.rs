@@ -18,6 +18,12 @@ pub struct Config {
     pub auto_migrate: bool,
     /// `tracing` filter, e.g. `info,edt_api=debug`.
     pub log: String,
+    /// `cpsat` (default) or `greedy`.
+    pub solver: String,
+    /// Directory of the CP-SAT runner (`uv sync` done in it).
+    pub cpsat_runner_dir: PathBuf,
+    /// Explicit runner command; overrides `cpsat_runner_dir` when set.
+    pub cpsat_runner_command: Option<Vec<String>>,
 }
 
 impl Default for Config {
@@ -28,6 +34,9 @@ impl Default for Config {
             web_dir: None,
             auto_migrate: true,
             log: "info".into(),
+            solver: "cpsat".into(),
+            cpsat_runner_dir: PathBuf::from("python/cpsat-runner"),
+            cpsat_runner_command: None,
         }
     }
 }
@@ -40,5 +49,35 @@ impl Config {
             .merge(Env::prefixed("EDT_").ignore(&["CONFIG"]))
             .extract()
             .map_err(Box::new)
+    }
+}
+
+impl Config {
+    /// Builds the configured solver. Falls back to the greedy baseline, with a
+    /// warning, when CP-SAT is configured but its runner is not installed.
+    pub fn backend(&self) -> std::sync::Arc<dyn edt_solver::TimetableBackend> {
+        use edt_solver::cpsat::CpSatBackend;
+        use edt_solver::greedy::GreedyBackend;
+        match self.solver.as_str() {
+            "greedy" => std::sync::Arc::new(GreedyBackend),
+            other => {
+                if other != "cpsat" {
+                    tracing::warn!(solver = other, "unknown solver, using cpsat");
+                }
+                let cpsat = match &self.cpsat_runner_command {
+                    Some(cmd) => CpSatBackend::new(cmd.clone()),
+                    None => CpSatBackend::from_runner_dir(&self.cpsat_runner_dir),
+                };
+                if cpsat.is_installed() {
+                    std::sync::Arc::new(cpsat)
+                } else {
+                    tracing::warn!(
+                        runner = ?cpsat.command,
+                        "CP-SAT runner not found (run `uv sync` in python/cpsat-runner): using the greedy solver"
+                    );
+                    std::sync::Arc::new(GreedyBackend)
+                }
+            }
+        }
     }
 }

@@ -4,7 +4,9 @@
 use crate::constraint::RecordedConstraint;
 use crate::entities::{Lesson, Room, SchoolClass, Subject, Teacher};
 use crate::ids::{ClassId, TeacherId, VersionId};
-use crate::timetable::{Timetable, TimetableVersion};
+use crate::timetable::{
+    NewVersion, Placement, Timetable, TimetableVersion, VersionInfo, VersionStatus,
+};
 use std::future::Future;
 
 #[derive(Debug, thiserror::Error)]
@@ -60,10 +62,22 @@ pub trait ConstraintRepository: Send + Sync {
 pub trait TimetableRepository: Send + Sync {
     fn save_version(
         &self,
-        label: &str,
-        backend: &str,
+        version: &NewVersion,
         timetable: &Timetable,
     ) -> impl Future<Output = RepoResult<VersionId>> + Send;
     fn version(&self, id: VersionId) -> impl Future<Output = RepoResult<TimetableVersion>> + Send;
     fn latest_version(&self) -> impl Future<Output = RepoResult<Option<TimetableVersion>>> + Send;
+    /// All versions, newest first, without placements.
+    fn list_versions(&self) -> impl Future<Output = RepoResult<Vec<VersionInfo>>> + Send;
+    /// Replaces the placement of `placement.lesson` in a version.
+    fn update_placement(
+        &self,
+        id: VersionId,
+        placement: &Placement,
+    ) -> impl Future<Output = RepoResult<()>> + Send;
+    fn set_status(
+        &self,
+        id: VersionId,
+        status: VersionStatus,
+    ) -> impl Future<Output = RepoResult<()>> + Send;
 }

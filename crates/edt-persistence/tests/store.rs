@@ -105,14 +105,34 @@ async fn scenario(store: SqlStore) {
             },
         ],
     };
-    let v1 = store.save_version("v1", "greedy", &tt).await.unwrap();
+    let new = |label: &str| NewVersion {
+        label: label.into(),
+        backend: "cpsat".into(),
+        solve_ms: Some(1234),
+        soft_penalty: Some(7),
+    };
+    let v1 = store.save_version(&new("v1"), &tt).await.unwrap();
     let v2 = store
-        .save_version("v2", "greedy", &Timetable::default())
+        .save_version(&new("v2"), &Timetable::default())
         .await
         .unwrap();
     assert_ne!(v1, v2);
-    assert_eq!(store.version(v1).await.unwrap().timetable, tt);
-    assert_eq!(store.latest_version().await.unwrap().unwrap().label, "v2");
+    let loaded = store.version(v1).await.unwrap();
+    assert_eq!(loaded.timetable, tt);
+    assert_eq!(loaded.info.status, VersionStatus::Draft);
+    assert_eq!(
+        (loaded.info.solve_ms, loaded.info.soft_penalty),
+        (Some(1234), Some(7))
+    );
+    assert_eq!(
+        store.latest_version().await.unwrap().unwrap().info.label,
+        "v2"
+    );
+    let listed = store.list_versions().await.unwrap();
+    assert_eq!(
+        listed.iter().map(|v| v.label.as_str()).collect::<Vec<_>>(),
+        ["v2", "v1"]
+    );
 
     // Hand-written SQL and ORM fallback must agree.
     let fast = store.teacher_load_by_week(v1).await.unwrap();
@@ -120,6 +140,40 @@ async fn scenario(store: SqlStore) {
     assert_eq!(fast, orm);
     assert_eq!(fast.get(&TeacherId(1)), Some(&3));
     assert!(store.teacher_load_by_week(v2).await.unwrap().is_empty());
+
+    // Move a session, then validate the version.
+    let moved = Placement {
+        lesson: LessonId(2),
+        start: Slot::new(Weekday::Fri, 1),
+        room: RoomId(1),
+        pinned: true,
+    };
+    store.update_placement(v1, &moved).await.unwrap();
+    assert!(
+        store
+            .version(v1)
+            .await
+            .unwrap()
+            .timetable
+            .placements
+            .contains(&moved)
+    );
+    let ghost = Placement {
+        lesson: LessonId(99),
+        ..moved.clone()
+    };
+    assert!(matches!(
+        store.update_placement(v1, &ghost).await,
+        Err(RepositoryError::NotFound(_))
+    ));
+    store
+        .set_status(v1, VersionStatus::Validated)
+        .await
+        .unwrap();
+    assert_eq!(
+        store.version(v1).await.unwrap().info.status,
+        VersionStatus::Validated
+    );
 }
 
 #[tokio::test]

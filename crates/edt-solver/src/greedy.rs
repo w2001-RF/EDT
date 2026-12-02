@@ -47,12 +47,12 @@ impl TimetableBackend for GreedyBackend {
         let mut placements = Vec::new();
 
         for p in &params.fixed.placements {
-            let lesson = instance.lesson(p.lesson).ok_or_else(|| {
-                SolveError::InvalidInstance(format!("unknown pinned {}", p.lesson))
-            })?;
-            let slots = grid.block(p.start, lesson.duration).ok_or_else(|| {
-                SolveError::InvalidInstance(format!("pinned {} outside grid", p.lesson))
-            })?;
+            let lesson = instance
+                .lesson(p.lesson)
+                .ok_or_else(|| SolveError::invalid(format!("unknown pinned {}", p.lesson)))?;
+            let slots = grid
+                .block(p.start, lesson.duration)
+                .ok_or_else(|| SolveError::invalid(format!("pinned {} outside grid", p.lesson)))?;
             occ.take(lesson, p.room, &slots);
             placements.push(Placement {
                 pinned: true,
@@ -111,7 +111,8 @@ impl TimetableBackend for GreedyBackend {
         if !unplaced.is_empty() {
             return Err(SolveError::Infeasible {
                 reason: format!("{} lesson(s) could not be placed", unplaced.len()),
-                conflicting: unplaced,
+                lessons: unplaced,
+                constraints: Vec::new(),
             });
         }
 
@@ -119,7 +120,8 @@ impl TimetableBackend for GreedyBackend {
             timetable: Timetable { placements },
             stats: SolveStats {
                 backend: self.name(),
-                elapsed: started.elapsed(),
+                elapsed_ms: started.elapsed().as_millis() as u64,
+                optimal: false,
                 soft_penalty: 0,
             },
         })

@@ -2,11 +2,18 @@
 # by an environment variable: database_url -> EDT_DATABASE_URL, etc.
 
 # PostgreSQL:  postgres://edt:secret@localhost:5432/edt
-# MySQL:       mysql://edt:secret@localhost:3306/edt
+# MySQL:       mysql://edt:secret@localhost:3306/edt   (tables are forced to InnoDB)
 # SQLite:      sqlite://edt.sqlite?mode=rwc   (small school, no server)
 database_url = "sqlite://edt.sqlite?mode=rwc"
 bind = "127.0.0.1:8080"
 auto_migrate = true
 log = "info"
+
+# Solver: "cpsat" (OR-Tools, needs `uv sync` in python/cpsat-runner) or "greedy".
+# If the CP-SAT runner is missing, the API logs a warning and uses "greedy".
+solver = "cpsat"
+cpsat_runner_dir = "python/cpsat-runner"
+# Or an explicit command, e.g. in Docker:
+# cpsat_runner_command = ["/opt/cpsat-runner/.venv/bin/python", "-m", "cpsat_runner"]
 # Directory of the React build, served by the same process:
 # web_dir = "apps/web/dist"

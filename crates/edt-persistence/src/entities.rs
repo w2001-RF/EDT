@@ -143,6 +143,10 @@ pub mod timetable_version {
         pub label: String,
         pub backend: String,
         pub created_at: DateTimeUtc,
+        /// `draft` or `validated` (added by migration 0002).
+        pub status: String,
+        pub solve_ms: Option<i64>,
+        pub soft_penalty: Option<i64>,
     }
 
     #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

@@ -37,6 +37,10 @@ pub enum AppError {
     Solve(#[from] edt_solver::SolveError),
     #[error("no timetable version yet")]
     NoVersion,
+    #[error("conflict: {0}")]
+    Conflict(String),
+    #[error("bad request: {0}")]
+    BadRequest(String),
     #[error("internal error: {0}")]
     Internal(String),
 }

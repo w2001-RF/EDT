@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum EntryKind {
     /// Staggered start days (staff, primary, middle school) before classes.
@@ -29,6 +30,7 @@ pub enum EntryKind {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct CalendarEntry {
     pub label: String,
     pub kind: EntryKind,
@@ -53,6 +55,7 @@ impl CalendarEntry {
 
 /// Classification of a single date, as drawn in the annual timeline.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum DayKind {
     OutsideYear,
@@ -73,6 +76,7 @@ impl DayKind {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct SchoolCalendar {
     pub name: String,
     /// First day of classes.
@@ -156,6 +160,7 @@ impl SchoolCalendar {
 
 /// One dated session of the year.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct DatedSession {
     pub date: NaiveDate,
     pub lesson: LessonId,
@@ -226,6 +231,7 @@ pub fn annual_volume(
 
 /// Gap between the target and the planned volume, for the "Volume annuel" panel.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct VolumeGap {
     pub class: ClassId,
     pub subject: SubjectId,

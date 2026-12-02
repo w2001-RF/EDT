@@ -3,6 +3,7 @@
 //! Every engine sits behind [`TimetableBackend`], so CP-SAT, Pumpkin,
 //! SolverForge or a home-made LNS can be swapped without touching the rest.
 
+pub mod cpsat;
 pub mod greedy;
 
 use edt_domain::{Instance, LessonId, Timetable};
@@ -14,6 +15,8 @@ pub struct SolveParams {
     pub time_limit: Duration,
     /// Placements to keep as they are (pinned sessions, minimal-change re-solves).
     pub fixed: Timetable,
+    /// Previous solution, used as a starting point (stability).
+    pub hint: Timetable,
 }
 
 impl Default for SolveParams {
@@ -21,36 +24,56 @@ impl Default for SolveParams {
         Self {
             time_limit: Duration::from_secs(60),
             fixed: Timetable::default(),
+            hint: Timetable::default(),
         }
     }
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct SolveStats {
     pub backend: &'static str,
-    pub elapsed: Duration,
+    pub elapsed_ms: u64,
+    /// Weighted sum of soft-constraint penalties (0 when not optimised).
     pub soft_penalty: u64,
+    /// True when the solver proved the penalty is minimal.
+    pub optimal: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Solution {
     pub timetable: Timetable,
     pub stats: SolveStats,
 }
 
-/// Why no timetable could be produced. `conflicting` is the (ideally minimal)
-/// set of elements in conflict, which the AI assistant turns into a sentence.
+/// Why no timetable could be produced. The conflicting lessons and school
+/// constraints (indices into `Instance::constraints`) form, ideally, a
+/// minimal set that the AI assistant turns into a sentence.
 #[derive(Debug, Clone, Serialize, thiserror::Error)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(tag = "kind", rename_all = "snake_case")]
 pub enum SolveError {
     #[error("infeasible: {reason}")]
     Infeasible {
         reason: String,
-        conflicting: Vec<LessonId>,
+        lessons: Vec<LessonId>,
+        constraints: Vec<usize>,
     },
     #[error("time limit reached without a feasible solution")]
     Timeout,
-    #[error("invalid instance: {0}")]
-    InvalidInstance(String),
+    #[error("invalid instance: {message}")]
+    InvalidInstance { message: String },
+    #[error("solver unavailable: {message}")]
+    Unavailable { message: String },
+}
+
+impl SolveError {
+    pub fn invalid(message: impl Into<String>) -> Self {
+        Self::InvalidInstance {
+            message: message.into(),
+        }
+    }
 }
 
 pub trait TimetableBackend: Send + Sync {

@@ -4,6 +4,7 @@ use crate::ids::{ClassId, LessonId, RoomId, SubjectId, TeacherId};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum RoomKind {
     Classroom,
@@ -42,6 +43,7 @@ impl RoomKind {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Teacher {
     pub id: TeacherId,
     pub name: String,
@@ -58,6 +60,7 @@ impl Teacher {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Room {
     pub id: RoomId,
     pub name: String,
@@ -66,6 +69,7 @@ pub struct Room {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct SchoolClass {
     pub id: ClassId,
     /// Short code shown in the UI, e.g. `"1AC-A"`.
@@ -74,6 +78,7 @@ pub struct SchoolClass {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Subject {
     pub id: SubjectId,
     pub name: String,
@@ -84,6 +89,7 @@ pub struct Subject {
 /// A weekly teaching requirement: one session of `duration` consecutive
 /// hours of `subject` for `class`, taught by `teacher`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Lesson {
     pub id: LessonId,
     pub class: ClassId,
