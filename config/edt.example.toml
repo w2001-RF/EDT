@@ -1,0 +1,12 @@
+# Copy to edt.toml (or point EDT_CONFIG at it). Every key can be overridden
+# by an environment variable: database_url -> EDT_DATABASE_URL, etc.
+
+# PostgreSQL:  postgres://edt:secret@localhost:5432/edt
+# MySQL:       mysql://edt:secret@localhost:3306/edt
+# SQLite:      sqlite://edt.sqlite?mode=rwc   (small school, no server)
+database_url = "sqlite://edt.sqlite?mode=rwc"
+bind = "127.0.0.1:8080"
+auto_migrate = true
+log = "info"
+# Directory of the React build, served by the same process:
+# web_dir = "apps/web/dist"

@@ -8,6 +8,16 @@ rust-version.workspace = true
 
 [dependencies]
 edt-domain.workspace = true
+edt-validator.workspace = true
+edt-solver.workspace = true
+edt-calendar.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+tokio = { version = "1", features = ["rt"] }
+
+[dev-dependencies]
+edt-persistence.workspace = true
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 
 [lints]
 workspace = true

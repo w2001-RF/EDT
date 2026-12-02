@@ -24,6 +24,15 @@ impl Weekday {
         Weekday::Sat,
     ];
 
+    /// 0 = Monday … 5 = Saturday (storage format).
+    pub fn index(self) -> u8 {
+        self as u8
+    }
+
+    pub fn from_index(i: u8) -> Option<Self> {
+        Self::ALL.get(usize::from(i)).copied()
+    }
+
     /// Converts a calendar weekday; returns `None` for Sunday.
     pub fn from_chrono(day: chrono::Weekday) -> Option<Self> {
         use chrono::Weekday as C;

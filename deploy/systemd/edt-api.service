@@ -1,0 +1,21 @@
+# Install: copy the edt-api binary to /usr/local/bin, the config to
+# /etc/edt/edt.toml, then: systemctl enable --now edt-api
+[Unit]
+Description=EDT timetable API
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+User=edt
+Group=edt
+Environment=EDT_CONFIG=/etc/edt/edt.toml
+WorkingDirectory=/var/lib/edt
+ExecStart=/usr/local/bin/edt-api serve
+Restart=on-failure
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/edt
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

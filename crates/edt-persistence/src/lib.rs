@@ -1,3 +1,14 @@
-//! Persistence: SeaORM repositories, DbGateway, per-dialect query catalog
+//! Persistence layer.
 //!
-//! Not yet implemented: see docs/architecture.md, roadmap phase 0.
+//! [`SqlStore`] implements every repository trait declared by the domain.
+//! SeaORM generates the SQL by default; [`queries::QueryCatalog`] holds
+//! hand-written queries, one variant per SQL dialect, for the hot paths.
+//! Callers never see SQL.
+
+pub mod entities;
+pub mod migration;
+pub mod queries;
+mod store;
+
+pub use migration::Migrator;
+pub use store::SqlStore;

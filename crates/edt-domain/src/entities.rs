@@ -14,6 +14,33 @@ pub enum RoomKind {
     Gym,
 }
 
+impl RoomKind {
+    pub const ALL: [RoomKind; 6] = [
+        RoomKind::Classroom,
+        RoomKind::PhysicsLab,
+        RoomKind::ScienceLab,
+        RoomKind::ComputerRoom,
+        RoomKind::SportsField,
+        RoomKind::Gym,
+    ];
+
+    /// Stable code used in storage and APIs.
+    pub fn code(self) -> &'static str {
+        match self {
+            RoomKind::Classroom => "classroom",
+            RoomKind::PhysicsLab => "physics_lab",
+            RoomKind::ScienceLab => "science_lab",
+            RoomKind::ComputerRoom => "computer_room",
+            RoomKind::SportsField => "sports_field",
+            RoomKind::Gym => "gym",
+        }
+    }
+
+    pub fn from_code(code: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|k| k.code() == code)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Teacher {
     pub id: TeacherId,

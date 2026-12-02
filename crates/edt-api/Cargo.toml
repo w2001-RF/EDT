@@ -1,13 +1,34 @@
 [package]
 name = "edt-api"
-description = "Web presentation layer: axum API, DTOs, OpenAPI"
+description = "Web presentation layer: axum HTTP API (and static web build)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 
+[[bin]]
+name = "edt-api"
+path = "src/main.rs"
+
 [dependencies]
+edt-domain.workspace = true
 edt-application.workspace = true
+edt-persistence.workspace = true
+edt-solver.workspace = true
+edt-calendar.workspace = true
+chrono.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+axum = "0.8"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "net"] }
+tower-http = { version = "0.7", features = ["fs", "trace", "cors"] }
+figment = { version = "0.10", features = ["toml", "env"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"
 
 [lints]
 workspace = true

@@ -1,14 +1,18 @@
-//! Repository traits. Implemented by `edt-persistence`; the application layer
-//! only sees these interfaces.
+//! Repository traits, one per aggregate. Implemented by `edt-persistence`;
+//! the application layer only sees these interfaces.
 
-use crate::entities::{Lesson, Room, SchoolClass, Teacher};
-use crate::ids::{ClassId, TeacherId};
+use crate::constraint::RecordedConstraint;
+use crate::entities::{Lesson, Room, SchoolClass, Subject, Teacher};
+use crate::ids::{ClassId, TeacherId, VersionId};
+use crate::timetable::{Timetable, TimetableVersion};
 use std::future::Future;
 
 #[derive(Debug, thiserror::Error)]
 pub enum RepositoryError {
     #[error("entity not found: {0}")]
     NotFound(String),
+    #[error("corrupt data: {0}")]
+    Corrupt(String),
     #[error("storage error: {0}")]
     Storage(String),
 }
@@ -16,20 +20,50 @@ pub enum RepositoryError {
 pub type RepoResult<T> = Result<T, RepositoryError>;
 
 pub trait TeacherRepository: Send + Sync {
-    fn all(&self) -> impl Future<Output = RepoResult<Vec<Teacher>>> + Send;
-    fn by_id(&self, id: TeacherId) -> impl Future<Output = RepoResult<Teacher>> + Send;
-    fn save(&self, teacher: &Teacher) -> impl Future<Output = RepoResult<()>> + Send;
+    fn all_teachers(&self) -> impl Future<Output = RepoResult<Vec<Teacher>>> + Send;
+    fn teacher(&self, id: TeacherId) -> impl Future<Output = RepoResult<Teacher>> + Send;
+    fn save_teacher(&self, teacher: &Teacher) -> impl Future<Output = RepoResult<()>> + Send;
 }
 
-pub trait LessonRepository: Send + Sync {
-    fn by_class(&self, class: ClassId) -> impl Future<Output = RepoResult<Vec<Lesson>>> + Send;
-    fn save_all(&self, lessons: &[Lesson]) -> impl Future<Output = RepoResult<()>> + Send;
+pub trait SubjectRepository: Send + Sync {
+    fn all_subjects(&self) -> impl Future<Output = RepoResult<Vec<Subject>>> + Send;
+    fn save_subject(&self, subject: &Subject) -> impl Future<Output = RepoResult<()>> + Send;
 }
 
 pub trait RoomRepository: Send + Sync {
-    fn all(&self) -> impl Future<Output = RepoResult<Vec<Room>>> + Send;
+    fn all_rooms(&self) -> impl Future<Output = RepoResult<Vec<Room>>> + Send;
+    fn save_room(&self, room: &Room) -> impl Future<Output = RepoResult<()>> + Send;
 }
 
 pub trait ClassRepository: Send + Sync {
-    fn all(&self) -> impl Future<Output = RepoResult<Vec<SchoolClass>>> + Send;
+    fn all_classes(&self) -> impl Future<Output = RepoResult<Vec<SchoolClass>>> + Send;
+    fn save_class(&self, class: &SchoolClass) -> impl Future<Output = RepoResult<()>> + Send;
+}
+
+pub trait LessonRepository: Send + Sync {
+    fn all_lessons(&self) -> impl Future<Output = RepoResult<Vec<Lesson>>> + Send;
+    fn lessons_by_class(
+        &self,
+        class: ClassId,
+    ) -> impl Future<Output = RepoResult<Vec<Lesson>>> + Send;
+    fn save_lessons(&self, lessons: &[Lesson]) -> impl Future<Output = RepoResult<()>> + Send;
+}
+
+pub trait ConstraintRepository: Send + Sync {
+    fn all_constraints(&self) -> impl Future<Output = RepoResult<Vec<RecordedConstraint>>> + Send;
+    fn add_constraint(
+        &self,
+        constraint: &RecordedConstraint,
+    ) -> impl Future<Output = RepoResult<()>> + Send;
+}
+
+pub trait TimetableRepository: Send + Sync {
+    fn save_version(
+        &self,
+        label: &str,
+        backend: &str,
+        timetable: &Timetable,
+    ) -> impl Future<Output = RepoResult<VersionId>> + Send;
+    fn version(&self, id: VersionId) -> impl Future<Output = RepoResult<TimetableVersion>> + Send;
+    fn latest_version(&self) -> impl Future<Output = RepoResult<Option<TimetableVersion>>> + Send;
 }

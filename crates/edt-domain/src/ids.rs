@@ -24,4 +24,5 @@ id_type! {
     RoomId => "room",
     SubjectId => "subject",
     LessonId => "lesson",
+    VersionId => "version",
 }

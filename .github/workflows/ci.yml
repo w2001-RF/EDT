@@ -8,6 +8,27 @@ on:
 jobs:
   rust:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: edt
+          POSTGRES_PASSWORD: edt
+          POSTGRES_DB: edt_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U edt" --health-interval 5s --health-timeout 3s --health-retries 10
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: edt
+          MYSQL_DATABASE: edt_test
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd "mysqladmin ping -pedt" --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      EDT_TEST_POSTGRES_URL: postgres://edt:edt@localhost:5432/edt_test
+      EDT_TEST_MYSQL_URL: mysql://root:edt@127.0.0.1:3306/edt_test
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -17,3 +38,23 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
+
+  typescript:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -r typecheck
+
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: cd python/ai-service && uv sync --locked
+      - run: cd python/data-pipelines && uv sync --locked

@@ -2,7 +2,7 @@
 
 use crate::constraint::ConstraintSpec;
 use crate::entities::{Lesson, Room, SchoolClass, Subject, Teacher};
-use crate::ids::{ClassId, LessonId, RoomId, SubjectId, TeacherId};
+use crate::ids::{ClassId, LessonId, RoomId, SubjectId, TeacherId, VersionId};
 use crate::time::{Slot, SlotGrid};
 use serde::{Deserialize, Serialize};
 
@@ -64,4 +64,15 @@ pub struct Placement {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Timetable {
     pub placements: Vec<Placement>,
+}
+
+/// A saved, dated solution. Every solve produces a new version; a human
+/// validates it before it is published.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TimetableVersion {
+    pub id: VersionId,
+    pub label: String,
+    pub backend: String,
+    pub created_at: chrono::DateTime<chrono::Utc>,
+    pub timetable: Timetable,
 }

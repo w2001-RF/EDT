@@ -10,8 +10,8 @@ pub mod repository;
 pub mod time;
 pub mod timetable;
 
-pub use constraint::{ConstraintSpec, HalfDay, Strength};
+pub use constraint::{ConstraintSpec, HalfDay, RecordedConstraint, Strength};
 pub use entities::{Lesson, Room, RoomKind, SchoolClass, Subject, Teacher};
-pub use ids::{ClassId, LessonId, RoomId, SubjectId, TeacherId};
+pub use ids::{ClassId, LessonId, RoomId, SubjectId, TeacherId, VersionId};
 pub use time::{Slot, SlotGrid, Weekday};
-pub use timetable::{Instance, Placement, Timetable};
+pub use timetable::{Instance, Placement, Timetable, TimetableVersion};
