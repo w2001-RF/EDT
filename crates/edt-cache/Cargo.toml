@@ -1,0 +1,12 @@
+[package]
+name = "edt-cache"
+description = "Cache trait: Redis, in-memory (moka) or disabled"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

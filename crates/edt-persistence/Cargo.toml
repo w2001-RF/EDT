@@ -1,0 +1,13 @@
+[package]
+name = "edt-persistence"
+description = "Persistence: SeaORM repositories, DbGateway, per-dialect query catalog"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+edt-domain.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,13 @@
+[package]
+name = "edt-desktop"
+description = "Desktop app: Slint views and Rust ViewModels"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+edt-application.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,14 @@
+[package]
+name = "edt-validator"
+description = "Hard-constraint validator, shared by the backend, the browser (WASM) and Python (PyO3)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+edt-domain.workspace = true
+serde.workspace = true
+
+[lints]
+workspace = true

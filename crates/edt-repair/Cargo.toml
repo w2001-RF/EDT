@@ -1,0 +1,13 @@
+[package]
+name = "edt-repair"
+description = "Absence repair: substitute assignment (MIP) and minimal-perturbation re-solve"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+edt-domain.workspace = true
+
+[lints]
+workspace = true

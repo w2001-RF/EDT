@@ -1,0 +1,13 @@
+[package]
+name = "edt-worker"
+description = "Runs long solves outside the API process"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+edt-application.workspace = true
+
+[lints]
+workspace = true
