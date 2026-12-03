@@ -1,13 +1,11 @@
 use crate::{AppError, AppResult, SchoolStore};
-use edt_calendar::{SchoolCalendar, VolumeGap};
 use edt_domain::{
-    ClassId, Instance, LessonId, NewVersion, Placement, RoomId, Slot, SubjectId, Timetable,
-    TimetableVersion, VersionId, VersionStatus,
+    ClassId, Instance, LessonId, NewVersion, Placement, RoomId, Slot, Timetable, TimetableVersion,
+    VersionId, VersionStatus,
 };
 use edt_solver::{SolveParams, SolveStats, TimetableBackend};
 use edt_validator::Violation;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::sync::Arc;
 use std::time::Duration;
@@ -66,12 +64,14 @@ pub async fn generate_weekly<S: SchoolStore>(
             .collect(),
     };
     let pinned_kept = fixed.placements.len();
+    let parent = previous.as_ref().map(|v| v.info.id);
     let hint = previous.map(|v| v.timetable).unwrap_or_default();
     let label = format!("v{}", store.list_versions().await?.len() + 1);
     let params = SolveParams {
         time_limit: Duration::from_secs(options.time_limit_s.unwrap_or(60).clamp(1, 3600)),
         fixed,
         hint,
+        change_penalty: 0,
     };
 
     // Solving is CPU-bound (or waits on the runner): keep it off the async executor.
@@ -91,6 +91,8 @@ pub async fn generate_weekly<S: SchoolStore>(
                 backend: solution.stats.backend.to_owned(),
                 solve_ms: Some(solution.stats.elapsed_ms),
                 soft_penalty: Some(solution.stats.soft_penalty),
+                parent,
+                ..NewVersion::default()
             },
             &solution.timetable,
         )
@@ -126,7 +128,10 @@ pub async fn version_view<S: SchoolStore>(
         Some(id) => store.version(id).await?,
         None => latest_timetable(store).await?,
     };
-    let instance = load_instance(store).await?;
+    // A period version is checked with its substitute teachers.
+    let instance = load_instance(store)
+        .await?
+        .with_overrides(&version.overrides);
     let violations = edt_validator::validate(&instance, &version.timetable);
     Ok(VersionView {
         version,
@@ -213,7 +218,9 @@ pub async fn export_class_csv<S: SchoolStore>(
     class: ClassId,
 ) -> AppResult<String> {
     let version = store.version(id).await?;
-    let instance = load_instance(store).await?;
+    let instance = load_instance(store)
+        .await?
+        .with_overrides(&version.overrides);
     let grid = instance.grid();
     let class_code = instance
         .class(class)
@@ -245,49 +252,4 @@ pub async fn export_class_csv<S: SchoolStore>(
         );
     }
     Ok(out)
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
-pub struct VolumeLine {
-    pub class: ClassId,
-    pub subject: SubjectId,
-    pub planned_minutes: u32,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
-pub struct AnnualReport {
-    pub version: VersionId,
-    pub teaching_days: usize,
-    pub sessions: usize,
-    pub volumes: Vec<VolumeLine>,
-    pub deficits: Vec<VolumeGap>,
-}
-
-/// `ExpandCalendar`: unfolds the latest weekly timetable over the year and
-/// compares the volumes with the targets (minutes per class and subject).
-pub async fn expand_calendar<S: SchoolStore>(
-    store: &S,
-    calendar: &SchoolCalendar,
-    targets: &BTreeMap<(ClassId, SubjectId), u32>,
-) -> AppResult<AnnualReport> {
-    let instance = load_instance(store).await?;
-    let version = latest_timetable(store).await?;
-    let sessions = edt_calendar::expand(calendar, &instance, &version.timetable);
-    let volume = edt_calendar::annual_volume(&instance, &sessions);
-    Ok(AnnualReport {
-        version: version.info.id,
-        teaching_days: calendar.days().filter(|(_, k)| k.is_teaching()).count(),
-        sessions: sessions.len(),
-        deficits: edt_calendar::deficits(targets, &volume),
-        volumes: volume
-            .into_iter()
-            .map(|((class, subject), planned_minutes)| VolumeLine {
-                class,
-                subject,
-                planned_minutes,
-            })
-            .collect(),
-    })
 }

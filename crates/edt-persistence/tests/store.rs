@@ -2,6 +2,7 @@
 //! SQLite in memory always, PostgreSQL / MySQL when their URL is set
 //! (`EDT_TEST_POSTGRES_URL`, `EDT_TEST_MYSQL_URL`), as in CI.
 
+use edt_calendar::CalendarRepository;
 use edt_domain::repository::*;
 use edt_domain::*;
 use edt_persistence::SqlStore;
@@ -110,6 +111,7 @@ async fn scenario(store: SqlStore) {
         backend: "cpsat".into(),
         solve_ms: Some(1234),
         soft_penalty: Some(7),
+        ..Default::default()
     };
     let v1 = store.save_version(&new("v1"), &tt).await.unwrap();
     let v2 = store
@@ -174,6 +176,135 @@ async fn scenario(store: SqlStore) {
         store.version(v1).await.unwrap().info.status,
         VersionStatus::Validated
     );
+
+    // A period version (long absence) never becomes the base week.
+    let date = |m, d| chrono::NaiveDate::from_ymd_opt(2026, m, d).unwrap();
+    let period = Period {
+        first: date(10, 1),
+        last: date(12, 31),
+    };
+    let overrides = vec![TeacherOverride {
+        lesson: LessonId(2),
+        teacher: TeacherId(1),
+    }];
+    let v3 = store
+        .save_version(
+            &NewVersion {
+                label: "v3".into(),
+                backend: "greedy".into(),
+                parent: Some(v1),
+                period: Some(period),
+                overrides: overrides.clone(),
+                ..Default::default()
+            },
+            &tt,
+        )
+        .await
+        .unwrap();
+    let loaded = store.version(v3).await.unwrap();
+    assert_eq!(
+        (loaded.info.parent, loaded.info.period),
+        (Some(v1), Some(period))
+    );
+    assert_eq!(loaded.overrides, overrides);
+    assert_eq!(
+        store.latest_version().await.unwrap().unwrap().info.label,
+        "v2"
+    );
+    assert_eq!(store.list_versions().await.unwrap()[0].label, "v3");
+    assert!(store.version(v1).await.unwrap().overrides.is_empty());
+
+    // Absences and their covers.
+    let a = store
+        .add_absence(&NewAbsence {
+            teacher: TeacherId(1),
+            first: date(9, 14),
+            last: date(9, 15),
+            reason: Some("événement familial".into()),
+        })
+        .await
+        .unwrap();
+    let b = store
+        .add_absence(&NewAbsence {
+            teacher: TeacherId(1),
+            first: date(11, 2),
+            last: date(11, 2),
+            reason: None,
+        })
+        .await
+        .unwrap();
+    let listed = store.all_absences().await.unwrap();
+    assert_eq!(listed.iter().map(|x| x.id).collect::<Vec<_>>(), [b, a]);
+    assert_eq!(listed[1].status, AbsenceStatus::ToCover);
+    assert_eq!(listed[1].reason.as_deref(), Some("événement familial"));
+
+    let cover = |lesson, cover| CoverAssignment {
+        absence: a,
+        date: date(9, 14),
+        lesson: LessonId(lesson),
+        cover,
+    };
+    store
+        .save_cover(&cover(1, Cover::Study { supervisor: None }))
+        .await
+        .unwrap();
+    let by_teacher = cover(
+        1,
+        Cover::Teacher {
+            teacher: TeacherId(1),
+        },
+    );
+    store.save_cover(&by_teacher).await.unwrap(); // replaces the study
+    let study = cover(
+        2,
+        Cover::Study {
+            supervisor: Some(TeacherId(1)),
+        },
+    );
+    store.save_cover(&study).await.unwrap();
+    assert_eq!(
+        store.covers(a).await.unwrap(),
+        vec![by_teacher.clone(), study.clone()]
+    );
+    assert!(store.covers(b).await.unwrap().is_empty());
+    assert_eq!(
+        store
+            .covers_between(date(9, 1), date(9, 14))
+            .await
+            .unwrap()
+            .len(),
+        2
+    );
+    assert!(
+        store
+            .covers_between(date(9, 15), date(9, 30))
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    store
+        .set_absence_status(a, AbsenceStatus::PeriodCreated, Some(v3))
+        .await
+        .unwrap();
+    let a_now = store.absence(a).await.unwrap();
+    assert_eq!(
+        (a_now.status, a_now.version),
+        (AbsenceStatus::PeriodCreated, Some(v3))
+    );
+    assert!(matches!(
+        store.absence(AbsenceId(999)).await,
+        Err(RepositoryError::NotFound(_))
+    ));
+
+    // The calendar: absent until first saved, then replaced as a whole.
+    assert!(store.calendar().await.unwrap().is_none());
+    let mut cal = edt_calendar::presets::ecole_plus_2026_2027();
+    store.save_calendar(&cal).await.unwrap();
+    assert_eq!(store.calendar().await.unwrap().as_ref(), Some(&cal));
+    cal.add_exceptional_day("Journée pédagogique", date(10, 5));
+    assert!(cal.confirm_holiday("Aïd Al-Fitr", 1));
+    store.save_calendar(&cal).await.unwrap();
+    assert_eq!(store.calendar().await.unwrap(), Some(cal));
 }
 
 #[tokio::test]

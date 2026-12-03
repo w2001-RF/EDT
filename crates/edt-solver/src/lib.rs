@@ -17,6 +17,9 @@ pub struct SolveParams {
     pub fixed: Timetable,
     /// Previous solution, used as a starting point (stability).
     pub hint: Timetable,
+    /// Penalty per lesson placed elsewhere than in `hint` (minimal
+    /// perturbation, e.g. when re-solving after a long absence). 0 = free.
+    pub change_penalty: u32,
 }
 
 impl Default for SolveParams {
@@ -25,6 +28,7 @@ impl Default for SolveParams {
             time_limit: Duration::from_secs(60),
             fixed: Timetable::default(),
             hint: Timetable::default(),
+            change_penalty: 0,
         }
     }
 }

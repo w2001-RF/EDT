@@ -14,6 +14,8 @@ path = "src/main.rs"
 edt-domain = { workspace = true, features = ["openapi"] }
 edt-application = { workspace = true, features = ["openapi"] }
 edt-persistence.workspace = true
+edt-cache.workspace = true
+edt-repair = { workspace = true, features = ["openapi"] }
 edt-solver = { workspace = true, features = ["openapi"] }
 edt-calendar = { workspace = true, features = ["openapi"] }
 edt-validator = { workspace = true, features = ["openapi"] }

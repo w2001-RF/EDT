@@ -6,7 +6,8 @@
 #
 # MySQL instead of PostgreSQL:
 #   docker compose -f docker-compose.yml -f docker-compose.mysql.yml up -d --build
-# Redis (cache, later phases):  docker compose --profile cache up -d
+# Redis cache (several API instances; otherwise the in-memory cache is enough):
+#   EDT_CACHE=redis://redis:6379 docker compose --profile cache up -d
 services:
   api:
     build: .
@@ -14,6 +15,8 @@ services:
     environment:
       EDT_DATABASE_URL: ${EDT_DATABASE_URL:-postgres://edt:${EDT_DB_PASSWORD:-edt}@postgres:5432/edt}
       EDT_LOG: ${EDT_LOG:-info}
+      # memory (default), off, or redis://redis:6379 with the "cache" profile
+      EDT_CACHE: ${EDT_CACHE:-memory}
     ports:
       - "${EDT_PORT:-8080}:8080"
     depends_on:
@@ -39,6 +42,11 @@ services:
   redis:
     image: redis:7
     profiles: ["cache"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
     restart: unless-stopped
 
 volumes:

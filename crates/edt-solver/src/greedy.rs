@@ -75,35 +75,56 @@ impl TimetableBackend for GreedyBackend {
             .collect();
         todo.sort_by_key(|(l, rooms)| (std::cmp::Reverse(l.duration), rooms.len(), l.id));
 
-        let mut unplaced = Vec::new();
+        let fits =
+            |occ: &Occupancy, lesson: &Lesson, rooms: &[RoomId], start: Slot, room: RoomId| {
+                let slots = grid.block(start, lesson.duration)?;
+                let blocked = slots
+                    .iter()
+                    .any(|s| is_teacher_blocked(instance, lesson.teacher, *s, grid.half_day(*s)));
+                (!blocked && rooms.contains(&room) && occ.is_free(lesson, room, &slots))
+                    .then_some((start, room, slots))
+            };
+        let mut place =
+            |occ: &mut Occupancy, lesson: &Lesson, choice: (Slot, RoomId, Vec<Slot>)| {
+                let (start, room, slots) = choice;
+                occ.take(lesson, room, &slots);
+                placements.push(Placement {
+                    lesson: lesson.id,
+                    start,
+                    room,
+                    pinned: false,
+                });
+            };
+
+        // Pass 1 (stability): every lesson keeps its previous position if it
+        // still fits, before any lesson is moved into a free slot.
+        let mut pending = Vec::new();
         for (lesson, rooms) in todo {
+            let previous = params
+                .hint
+                .placements
+                .iter()
+                .find(|p| p.lesson == lesson.id)
+                .and_then(|p| fits(&occ, lesson, &rooms, p.start, p.room));
+            match previous {
+                Some(choice) => place(&mut occ, lesson, choice),
+                None => pending.push((lesson, rooms)),
+            }
+        }
+
+        // Pass 2: the first free slot and room.
+        let mut unplaced = Vec::new();
+        for (lesson, rooms) in pending {
             if started.elapsed() > params.time_limit {
                 return Err(SolveError::Timeout);
             }
             let choice = grid.open_slots().find_map(|start| {
-                let slots = grid.block(start, lesson.duration)?;
-                if slots
+                rooms
                     .iter()
-                    .any(|s| is_teacher_blocked(instance, lesson.teacher, *s, grid.half_day(*s)))
-                {
-                    return None;
-                }
-                let room = rooms
-                    .iter()
-                    .copied()
-                    .find(|r| occ.is_free(lesson, *r, &slots))?;
-                Some((start, room, slots))
+                    .find_map(|room| fits(&occ, lesson, &rooms, start, *room))
             });
             match choice {
-                Some((start, room, slots)) => {
-                    occ.take(lesson, room, &slots);
-                    placements.push(Placement {
-                        lesson: lesson.id,
-                        start,
-                        room,
-                        pinned: false,
-                    });
-                }
+                Some(choice) => place(&mut occ, lesson, choice),
                 None => unplaced.push(lesson.id),
             }
         }

@@ -1,6 +1,6 @@
-use edt_application::{demo, use_cases::*};
-use edt_calendar::presets::ecole_plus_2026_2027;
-use edt_domain::repository::TimetableRepository;
+use edt_application::annual::*;
+use edt_application::{AppError, demo, use_cases::*};
+use edt_domain::repository::{TeacherRepository, TimetableRepository};
 use edt_domain::*;
 use edt_persistence::SqlStore;
 use edt_solver::cpsat::CpSatBackend;
@@ -50,8 +50,7 @@ async fn generates_a_valid_version_and_keeps_pins() {
     let manual = NewVersion {
         label: "v1-pinned".into(),
         backend: "manual".into(),
-        solve_ms: None,
-        soft_penalty: None,
+        ..Default::default()
     };
     store.save_version(&manual, &tt).await.unwrap();
 
@@ -71,21 +70,39 @@ async fn expands_over_the_year() {
         .await
         .unwrap();
     let target = BTreeMap::from([((ClassId(1), SubjectId(1)), 200 * 60)]);
-    let report = expand_calendar(&store, &ecole_plus_2026_2027(), &target)
-        .await
-        .unwrap();
+    let report = expand_calendar(&store, &target).await.unwrap();
     assert!(report.teaching_days > 150, "{}", report.teaching_days);
-    assert_eq!(
-        report.deficits.len(),
-        1,
+    let line = |class, subject| {
+        report
+            .lines
+            .iter()
+            .find(|l| l.class == ClassId(class) && l.subject == SubjectId(subject))
+            .unwrap()
+    };
+    let maths = line(1, 1);
+    assert_eq!(maths.target_minutes, 200 * 60);
+    assert!(
+        maths.gap_minutes() > 0,
         "5 h/week of maths cannot reach 200 h"
     );
+    assert!(maths.lost_holidays > 0 && maths.lost_ramadan > 0);
+    // The demo absences are not covered yet: their sessions are lost.
     assert!(
-        report
-            .volumes
-            .iter()
-            .any(|v| v.class == ClassId(1) && v.subject == SubjectId(1))
+        line(1, 2).lost_absences > 0,
+        "Mme Chraibi's Arabic, 14 weeks"
     );
+    assert_eq!(line(4, 1).lost_absences, 0, "Mme Zahraoui is never absent");
+    for l in &report.lines {
+        assert_eq!(
+            l.nominal_minutes,
+            l.planned_minutes
+                + l.lost_holidays
+                + l.lost_provisional
+                + l.lost_exceptional
+                + l.lost_ramadan
+                + l.lost_absences
+        );
+    }
 }
 
 #[tokio::test]
@@ -264,4 +281,224 @@ async fn exports_the_school_to_fet() {
         2,
         "time + room of the pinned session"
     );
+}
+
+fn date(y: i32, m: u32, d: u32) -> chrono::NaiveDate {
+    chrono::NaiveDate::from_ymd_opt(y, m, d).unwrap()
+}
+
+async fn absence_of(store: &SqlStore, teacher: u32) -> AbsenceSummary {
+    list_absences(store)
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|a| a.absence.teacher == TeacherId(teacher))
+        .unwrap()
+}
+
+#[tokio::test]
+async fn covers_a_short_absence_session_by_session() {
+    let store = seeded_store().await;
+    generate_weekly(&store, Arc::new(GreedyBackend), &GenerateOptions::default())
+        .await
+        .unwrap();
+    let all = list_absences(&store).await.unwrap();
+    assert_eq!(all.len(), 3);
+    assert_eq!(
+        all.iter().filter(|a| a.suggest_period).count(),
+        1,
+        "only the maternity leave is long"
+    );
+
+    // M. Tazi (French, 15 h/week), Monday 14 and Tuesday 15 September.
+    let tazi = absence_of(&store, 5).await;
+    assert_eq!(tazi.absence.status, AbsenceStatus::ToCover);
+    let detail = absence_detail(&store, tazi.absence.id).await.unwrap();
+    assert_eq!(detail.sessions.len(), detail.summary.sessions);
+    assert!(!detail.sessions.is_empty());
+    let first = &detail.sessions[0];
+    let best = &first.options[0];
+    assert!(best.qualified, "Mme Lahlou also teaches French");
+    assert_eq!(
+        best.cover,
+        Cover::Teacher {
+            teacher: TeacherId(6)
+        }
+    );
+
+    // A teacher who cannot teach French is refused as a substitute.
+    let refused = assign_cover(
+        &store,
+        tazi.absence.id,
+        &CoverChoice {
+            date: first.session.date,
+            lesson: first.session.lesson,
+            cover: Cover::Teacher {
+                teacher: TeacherId(12),
+            },
+        },
+    )
+    .await;
+    assert!(
+        matches!(
+            refused,
+            Err(AppError::BadRequest(_) | AppError::Conflict(_))
+        ),
+        "{refused:?}"
+    );
+
+    let one = assign_cover(
+        &store,
+        tazi.absence.id,
+        &CoverChoice {
+            date: first.session.date,
+            lesson: first.session.lesson,
+            cover: best.cover,
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(one.summary.covered, 1);
+    assert_eq!(one.summary.absence.status, AbsenceStatus::ToCover);
+    assert_eq!(one.sessions[0].cover, Some(best.cover));
+
+    let all_done = auto_cover(&store, tazi.absence.id).await.unwrap();
+    assert_eq!(all_done.summary.covered, all_done.summary.sessions);
+    assert_eq!(all_done.summary.absence.status, AbsenceStatus::Covered);
+    assert!(all_done.sessions.iter().all(|s| s.cover.is_some()));
+}
+
+#[tokio::test]
+async fn a_long_absence_becomes_a_validated_period_version() {
+    let store = seeded_store().await;
+    let base = generate_weekly(&store, Arc::new(GreedyBackend), &GenerateOptions::default())
+        .await
+        .unwrap();
+    let before = expand_calendar(&store, &BTreeMap::new()).await.unwrap();
+    let arabic = |r: &AnnualReport| {
+        r.lines
+            .iter()
+            .find(|l| l.class == ClassId(1) && l.subject == SubjectId(2))
+            .unwrap()
+            .clone()
+    };
+    assert!(arabic(&before).lost_absences > 0);
+
+    let chraibi = absence_of(&store, 3).await;
+    let detail = plan_long_absence(
+        &store,
+        Arc::new(GreedyBackend),
+        chraibi.absence.id,
+        &PeriodRequest {
+            substitute: SubstituteChoice::New {
+                name: "Mme Vacataire".into(),
+            },
+            time_limit_s: Some(10),
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(detail.summary.absence.status, AbsenceStatus::PeriodCreated);
+    assert!(detail.sessions.is_empty());
+    let plan = detail.period.unwrap();
+    assert_eq!(plan.strategy, Some(edt_repair::ReplanStrategy::SameSlots));
+    assert_eq!(plan.version.parent, Some(base.version));
+    assert_eq!(plan.version.period.unwrap().first, date(2026, 11, 2));
+    assert_eq!(plan.diff.moved, 0);
+    assert_eq!(plan.diff.teacher_changed, 15, "3 classes x 5 h of Arabic");
+    let substitute = plan.substitute.unwrap();
+    assert_eq!(
+        store.teacher(substitute).await.unwrap().subjects,
+        vec![SubjectId(2)]
+    );
+
+    // The base week is unchanged and still the latest one.
+    assert_eq!(
+        latest_timetable(&store).await.unwrap().info.id,
+        base.version
+    );
+    // A draft period version is not in effect yet.
+    let draft = expand_calendar(&store, &BTreeMap::new()).await.unwrap();
+    assert!(draft.period_versions.is_empty());
+
+    let view = validate_version(&store, plan.version.id).await.unwrap();
+    assert!(view.violations.is_empty());
+    let after = expand_calendar(&store, &BTreeMap::new()).await.unwrap();
+    assert_eq!(after.period_versions, vec![plan.version.id]);
+    assert_eq!(arabic(&after).lost_absences, 0, "the substitute teaches");
+    assert_eq!(
+        arabic(&after).planned_minutes,
+        arabic(&before).planned_minutes + arabic(&before).lost_absences
+    );
+
+    // A covered absence cannot be covered again.
+    assert!(matches!(
+        auto_cover(&store, chraibi.absence.id).await,
+        Err(AppError::Conflict(_))
+    ));
+    let d = version_diff(&store, plan.version.id, None).await.unwrap();
+    assert_eq!(d.from.id, base.version);
+}
+
+#[tokio::test]
+async fn calendar_edits_are_stored_and_change_the_volumes() {
+    let store = seeded_store().await;
+    generate_weekly(&store, Arc::new(GreedyBackend), &GenerateOptions::default())
+        .await
+        .unwrap();
+    let before = expand_calendar(&store, &BTreeMap::new()).await.unwrap();
+
+    let cal = add_exceptional_day(
+        &store,
+        &ExceptionalDay {
+            date: date(2026, 10, 5),
+            label: "Journée pédagogique".into(),
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        cal.classify(date(2026, 10, 5)),
+        edt_calendar::DayKind::Exceptional
+    );
+    assert!(
+        add_exceptional_day(
+            &store,
+            &ExceptionalDay {
+                date: date(2027, 8, 1),
+                label: "Été".into(),
+            },
+        )
+        .await
+        .is_err()
+    );
+    let after = expand_calendar(&store, &BTreeMap::new()).await.unwrap();
+    assert_eq!(after.teaching_days, before.teaching_days - 1);
+    assert!(after.lines.iter().any(|l| l.lost_exceptional > 0));
+
+    confirm_holiday(
+        &store,
+        &HolidayConfirmation {
+            label: "Aïd Al-Fitr".into(),
+            shift_days: 1,
+        },
+    )
+    .await
+    .unwrap();
+    let stored = load_calendar(&store).await.unwrap();
+    assert_eq!(
+        stored.classify(date(2027, 3, 12)),
+        edt_calendar::DayKind::PublicHoliday
+    );
+    assert!(matches!(
+        confirm_holiday(
+            &store,
+            &HolidayConfirmation {
+                label: "Aïd Al-Fitr".into(),
+                shift_days: 0,
+            },
+        )
+        .await,
+        Err(AppError::BadRequest(_))
+    ));
 }

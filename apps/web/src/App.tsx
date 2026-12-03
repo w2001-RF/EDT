@@ -2,13 +2,23 @@ import { observer } from "mobx-react-lite";
 import { useEffect, useState } from "react";
 import { createApiClient, type Instance, type Violation } from "@edt/api-client";
 import { loadValidator, validate } from "@edt/validator-wasm";
-import { CalendarViewModel, ShellViewModel, WeekViewModel, type ValidateFn } from "@edt/viewmodels";
+import {
+  AbsencesViewModel,
+  CalendarViewModel,
+  ShellViewModel,
+  VersionsViewModel,
+  WeekViewModel,
+  type ValidateFn,
+} from "@edt/viewmodels";
 import { Sidebar } from "./components/Sidebar";
 import { WeekPage } from "./pages/WeekPage";
 import { CalendarPage } from "./pages/CalendarPage";
+import { AbsencesPage } from "./pages/AbsencesPage";
+import { VersionsPage } from "./pages/VersionsPage";
 import { PlaceholderPage } from "./pages/PlaceholderPage";
 
 const api = createApiClient();
+const READY = new Set(["week", "calendar", "absences", "versions"]);
 
 /** WASM validator: the grid checks moves with the backend's own Rust code. */
 const wasmValidate: ValidateFn = (instance: Instance, timetable) => validate<Violation>(instance, timetable);
@@ -16,13 +26,19 @@ const wasmValidate: ValidateFn = (instance: Instance, timetable) => validate<Vio
 function useViewModels() {
   const [vms] = useState(() => {
     const shell = new ShellViewModel(window.location.hash.slice(1));
-    return { shell, week: new WeekViewModel(api, wasmValidate), calendar: new CalendarViewModel(api) };
+    return {
+      shell,
+      week: new WeekViewModel(api, wasmValidate),
+      calendar: new CalendarViewModel(api),
+      absences: new AbsencesViewModel(api),
+      versions: new VersionsViewModel(api),
+    };
   });
   return vms;
 }
 
 export const App = observer(function App() {
-  const { shell, week, calendar } = useViewModels();
+  const { shell, week, calendar, absences, versions } = useViewModels();
   const [validatorReady, setValidatorReady] = useState(false);
 
   useEffect(() => {
@@ -46,7 +62,9 @@ export const App = observer(function App() {
         </button>
         {shell.route === "week" && <WeekPage vm={week} validatorReady={validatorReady} />}
         {shell.route === "calendar" && <CalendarPage vm={calendar} />}
-        {shell.route !== "week" && shell.route !== "calendar" && <PlaceholderPage title={shell.title} route={shell.route} />}
+        {shell.route === "absences" && <AbsencesPage vm={absences} />}
+        {shell.route === "versions" && <VersionsPage vm={versions} />}
+        {!READY.has(shell.route) && <PlaceholderPage title={shell.title} route={shell.route} />}
       </main>
     </div>
   );

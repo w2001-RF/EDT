@@ -17,12 +17,12 @@ export const NAV: { route: Route; label: string; ready: boolean }[] = [
   { route: "dashboard", label: "Tableau de bord", ready: false },
   { route: "week", label: "Semaine type", ready: true },
   { route: "calendar", label: "Calendrier annuel", ready: true },
-  { route: "absences", label: "Absences et remplacements", ready: false },
+  { route: "absences", label: "Absences et remplacements", ready: true },
   { route: "teachers", label: "Enseignants", ready: false },
   { route: "rooms", label: "Salles et terrains", ready: false },
   { route: "classes", label: "Classes et effectifs", ready: false },
   { route: "constraints", label: "Contraintes", ready: false },
-  { route: "versions", label: "Versions", ready: false },
+  { route: "versions", label: "Versions", ready: true },
 ];
 
 export class ShellViewModel {

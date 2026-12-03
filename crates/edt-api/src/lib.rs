@@ -4,18 +4,24 @@
 
 pub mod config;
 
-use axum::extract::{Path, Query, State};
-use axum::http::{StatusCode, header};
+use axum::extract::{Path, Query, Request, State};
+use axum::http::{Method, StatusCode, header};
+use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, patch, post};
+use axum::routing::{get, patch, post, put};
 use axum::{Json, Router};
 use edt_application::AppError;
-use edt_application::use_cases::{
-    self, AnnualReport, GenerateOptions, GenerationReport, PlacementEdit, VersionView,
+use edt_application::annual::{
+    self, AbsenceDetail, AbsenceSummary, AnnualReport, CoverChoice, ExceptionalDay,
+    HolidayConfirmation, PeriodRequest, VersionDiff,
 };
+use edt_application::use_cases::{
+    self, GenerateOptions, GenerationReport, PlacementEdit, VersionView,
+};
+use edt_cache::Cache;
 use edt_calendar::{DayKind, SchoolCalendar};
 use edt_domain::repository::{RepositoryError, TimetableRepository};
-use edt_domain::{ClassId, Instance, LessonId, VersionId, VersionInfo};
+use edt_domain::{AbsenceId, ClassId, Instance, LessonId, NewAbsence, VersionId, VersionInfo};
 use edt_persistence::SqlStore;
 use edt_solver::{SolveError, TimetableBackend};
 use serde::{Deserialize, Serialize};
@@ -30,7 +36,8 @@ use utoipa::OpenApi;
 pub struct AppState {
     pub store: SqlStore,
     pub backend: Arc<dyn TimetableBackend>,
-    pub calendar: Arc<SchoolCalendar>,
+    /// Cache-aside for the heavy reads; cleared after every write.
+    pub cache: Cache,
 }
 
 #[derive(OpenApi)]
@@ -47,8 +54,17 @@ pub struct AppState {
         validate_version,
         export_csv,
         export_fet,
+        version_diff,
         calendar,
-        annual
+        add_exceptional_day,
+        confirm_holiday,
+        annual,
+        list_absences,
+        declare_absence,
+        absence,
+        assign_cover,
+        auto_cover,
+        plan_period
     ),
     components(schemas(ApiErrorBody))
 )]
@@ -69,8 +85,20 @@ pub fn router(state: AppState, web_dir: Option<PathBuf>) -> Router {
         )
         .route("/timetables/{id}/validate", post(validate_version))
         .route("/timetables/{id}/export.csv", get(export_csv))
+        .route("/timetables/{id}/diff", get(version_diff))
         .route("/calendar", get(calendar))
-        .route("/calendar/annual", get(annual));
+        .route("/calendar/exceptional-days", post(add_exceptional_day))
+        .route("/calendar/holidays/confirm", post(confirm_holiday))
+        .route("/calendar/annual", get(annual))
+        .route("/absences", get(list_absences).post(declare_absence))
+        .route("/absences/{id}", get(absence))
+        .route("/absences/{id}/covers", put(assign_cover))
+        .route("/absences/{id}/auto-cover", post(auto_cover))
+        .route("/absences/{id}/period", post(plan_period))
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            invalidate_cache_on_write,
+        ));
 
     let mut app = Router::new()
         .route("/health", get(health))
@@ -145,10 +173,27 @@ impl IntoResponse for ApiError {
 
 type ApiResult<T> = Result<Json<T>, ApiError>;
 
+/// Every successful write clears the cache: cached reads (calendar, annual
+/// volumes, absences) depend on almost everything.
+async fn invalidate_cache_on_write(
+    State(s): State<AppState>,
+    req: Request,
+    next: Next,
+) -> Response {
+    let write = !matches!(*req.method(), Method::GET | Method::HEAD | Method::OPTIONS);
+    let res = next.run(req).await;
+    if write && res.status().is_success() {
+        s.cache.invalidate_all().await;
+    }
+    res
+}
+
 #[derive(Serialize, utoipa::ToSchema)]
 struct Health {
     status: String,
     solver: String,
+    /// `memory`, `redis` or `disabled`.
+    cache: String,
 }
 
 #[utoipa::path(get, path = "/health", responses((status = 200, body = Health)))]
@@ -156,6 +201,7 @@ async fn health(State(s): State<AppState>) -> Json<Health> {
     Json(Health {
         status: "ok".into(),
         solver: s.backend.name().into(),
+        cache: s.cache.kind().into(),
     })
 }
 
@@ -253,6 +299,7 @@ async fn validate_version(
 }
 
 #[derive(Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 struct ExportQuery {
     /// Class id.
     class: u32,
@@ -282,25 +329,24 @@ async fn export_csv(
         .into_response())
 }
 
-#[derive(Serialize, utoipa::ToSchema)]
+#[derive(Serialize, Deserialize, utoipa::ToSchema)]
 struct CalendarDay {
     date: chrono::NaiveDate,
     kind: DayKind,
     label: Option<String>,
 }
 
-#[derive(Serialize, utoipa::ToSchema)]
+#[derive(Serialize, Deserialize, utoipa::ToSchema)]
 struct CalendarView {
     name: String,
     first_day: chrono::NaiveDate,
     last_day: chrono::NaiveDate,
     days: Vec<CalendarDay>,
+    /// Lunar holidays still to confirm (labels).
+    provisional: Vec<String>,
 }
 
-/// Every day of the school year with its type (annual timeline).
-#[utoipa::path(get, path = "/api/calendar", responses((status = 200, body = CalendarView)))]
-async fn calendar(State(s): State<AppState>) -> Json<CalendarView> {
-    let cal = &s.calendar;
+fn calendar_view(cal: &SchoolCalendar) -> CalendarView {
     // The timeline starts a few days before classes to show the staggered start.
     let from = cal
         .entries
@@ -309,38 +355,217 @@ async fn calendar(State(s): State<AppState>) -> Json<CalendarView> {
         .filter(|d| *d < cal.first_day)
         .min()
         .unwrap_or(cal.first_day);
-    let days = from
-        .iter_days()
-        .take_while(|d| *d <= cal.last_day)
-        .map(|date| CalendarDay {
-            date,
-            kind: cal.classify(date),
-            label: cal
-                .entries
-                .iter()
-                .find(|e| e.contains(date))
-                .map(|e| e.label.clone()),
-        })
-        .collect();
-    Json(CalendarView {
+    // Most specific label first: a holiday inside a break shows its own name.
+    let label = |date, kind: DayKind| {
+        let wanted = match kind {
+            DayKind::PublicHoliday => Some(edt_calendar::EntryKind::PublicHoliday),
+            DayKind::ProvisionalHoliday => Some(edt_calendar::EntryKind::ProvisionalHoliday),
+            DayKind::Exceptional => Some(edt_calendar::EntryKind::Exceptional),
+            _ => None,
+        };
+        cal.entries
+            .iter()
+            .filter(|e| e.contains(date))
+            .find(|e| wanted.is_none_or(|k| e.kind == k))
+            .map(|e| e.label.clone())
+    };
+    CalendarView {
         name: cal.name.clone(),
         first_day: cal.first_day,
         last_day: cal.last_day,
-        days,
-    })
+        days: from
+            .iter_days()
+            .take_while(|d| *d <= cal.last_day)
+            .map(|date| {
+                let kind = cal.classify(date);
+                CalendarDay {
+                    date,
+                    kind,
+                    label: label(date, kind),
+                }
+            })
+            .collect(),
+        provisional: cal
+            .entries
+            .iter()
+            .filter(|e| e.kind == edt_calendar::EntryKind::ProvisionalHoliday)
+            .map(|e| e.label.clone())
+            .collect(),
+    }
 }
 
-/// Latest timetable unfolded over the year: sessions and volumes per subject.
+/// Every day of the school year with its type (annual timeline).
+#[utoipa::path(get, path = "/api/calendar", responses((status = 200, body = CalendarView)))]
+async fn calendar(State(s): State<AppState>) -> ApiResult<CalendarView> {
+    let view = s
+        .cache
+        .json("calendar", async {
+            Ok::<_, AppError>(calendar_view(&annual::load_calendar(&s.store).await?))
+        })
+        .await?;
+    Ok(Json(view))
+}
+
+/// "Ajouter un jour exceptionnel": a day off decided by the school.
+#[utoipa::path(
+    post,
+    path = "/api/calendar/exceptional-days",
+    request_body = ExceptionalDay,
+    responses((status = 200, body = CalendarView), (status = 400, body = ApiErrorBody))
+)]
+async fn add_exceptional_day(
+    State(s): State<AppState>,
+    Json(day): Json<ExceptionalDay>,
+) -> ApiResult<CalendarView> {
+    let cal = annual::add_exceptional_day(&s.store, &day).await?;
+    Ok(Json(calendar_view(&cal)))
+}
+
+/// Confirms a lunar holiday at its official date.
+#[utoipa::path(
+    post,
+    path = "/api/calendar/holidays/confirm",
+    request_body = HolidayConfirmation,
+    responses((status = 200, body = CalendarView), (status = 400, body = ApiErrorBody))
+)]
+async fn confirm_holiday(
+    State(s): State<AppState>,
+    Json(c): Json<HolidayConfirmation>,
+) -> ApiResult<CalendarView> {
+    let cal = annual::confirm_holiday(&s.store, &c).await?;
+    Ok(Json(calendar_view(&cal)))
+}
+
+/// Base week (and validated period versions) unfolded over the year:
+/// volumes per class and subject, with lost hours by cause.
 #[utoipa::path(
     get,
     path = "/api/calendar/annual",
     responses((status = 200, body = AnnualReport), (status = 404, body = ApiErrorBody))
 )]
 async fn annual(State(s): State<AppState>) -> ApiResult<AnnualReport> {
-    // Annual targets come with the official hour grids (phase 2).
+    // Official annual targets are not known yet (hour grids from the AREF):
+    // the nominal volume of the week is the target meanwhile.
     let targets = BTreeMap::new();
+    let report = s
+        .cache
+        .json("annual", annual::expand_calendar(&s.store, &targets))
+        .await?;
+    Ok(Json(report))
+}
+
+#[derive(Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+struct DiffQuery {
+    /// Version to compare with (default: the parent, else the previous one).
+    against: Option<u32>,
+}
+
+/// What changed between two versions (moved sessions, teacher changes).
+#[utoipa::path(
+    get,
+    path = "/api/timetables/{id}/diff",
+    params(("id" = u32, Path, description = "Version id"), DiffQuery),
+    responses((status = 200, body = VersionDiff), (status = 404, body = ApiErrorBody))
+)]
+async fn version_diff(
+    State(s): State<AppState>,
+    Path(id): Path<u32>,
+    Query(q): Query<DiffQuery>,
+) -> ApiResult<VersionDiff> {
     Ok(Json(
-        use_cases::expand_calendar(&s.store, &s.calendar, &targets).await?,
+        annual::version_diff(&s.store, VersionId(id), q.against.map(VersionId)).await?,
+    ))
+}
+
+/// All absences with their cover progress, most recent first.
+#[utoipa::path(get, path = "/api/absences", responses((status = 200, body = Vec<AbsenceSummary>)))]
+async fn list_absences(State(s): State<AppState>) -> ApiResult<Vec<AbsenceSummary>> {
+    let list = s
+        .cache
+        .json("absences", annual::list_absences(&s.store))
+        .await?;
+    Ok(Json(list))
+}
+
+/// Declares an absence; it starts "to cover".
+#[utoipa::path(
+    post,
+    path = "/api/absences",
+    request_body = NewAbsence,
+    responses((status = 200, body = AbsenceDetail), (status = 400, body = ApiErrorBody))
+)]
+async fn declare_absence(
+    State(s): State<AppState>,
+    Json(new): Json<NewAbsence>,
+) -> ApiResult<AbsenceDetail> {
+    Ok(Json(annual::declare_absence(&s.store, &new).await?))
+}
+
+/// Sessions to cover with their best options, or the period version.
+#[utoipa::path(
+    get,
+    path = "/api/absences/{id}",
+    params(("id" = u32, Path, description = "Absence id")),
+    responses((status = 200, body = AbsenceDetail), (status = 404, body = ApiErrorBody))
+)]
+async fn absence(State(s): State<AppState>, Path(id): Path<u32>) -> ApiResult<AbsenceDetail> {
+    Ok(Json(annual::absence_detail(&s.store, AbsenceId(id)).await?))
+}
+
+/// "Affecter": records who covers one session.
+#[utoipa::path(
+    put,
+    path = "/api/absences/{id}/covers",
+    params(("id" = u32, Path, description = "Absence id")),
+    request_body = CoverChoice,
+    responses(
+        (status = 200, body = AbsenceDetail),
+        (status = 400, body = ApiErrorBody),
+        (status = 409, description = "Teacher not free, or absence covered by a period", body = ApiErrorBody)
+    )
+)]
+async fn assign_cover(
+    State(s): State<AppState>,
+    Path(id): Path<u32>,
+    Json(choice): Json<CoverChoice>,
+) -> ApiResult<AbsenceDetail> {
+    Ok(Json(
+        annual::assign_cover(&s.store, AbsenceId(id), &choice).await?,
+    ))
+}
+
+/// Gives every session still without a cover its best option.
+#[utoipa::path(
+    post,
+    path = "/api/absences/{id}/auto-cover",
+    params(("id" = u32, Path, description = "Absence id")),
+    responses((status = 200, body = AbsenceDetail), (status = 409, body = ApiErrorBody))
+)]
+async fn auto_cover(State(s): State<AppState>, Path(id): Path<u32>) -> ApiResult<AbsenceDetail> {
+    Ok(Json(annual::auto_cover(&s.store, AbsenceId(id)).await?))
+}
+
+/// Long absence: a substitute takes the lessons in a draft period version,
+/// re-solved with minimal changes. Review the diff, then validate it.
+#[utoipa::path(
+    post,
+    path = "/api/absences/{id}/period",
+    params(("id" = u32, Path, description = "Absence id")),
+    request_body = PeriodRequest,
+    responses(
+        (status = 200, body = AbsenceDetail),
+        (status = 409, body = ApiErrorBody),
+        (status = 422, description = "Infeasible: see detail", body = ApiErrorBody)
+    )
+)]
+async fn plan_period(
+    State(s): State<AppState>,
+    Path(id): Path<u32>,
+    Json(req): Json<PeriodRequest>,
+) -> ApiResult<AbsenceDetail> {
+    Ok(Json(
+        annual::plan_long_absence(&s.store, s.backend.clone(), AbsenceId(id), &req).await?,
     ))
 }
 

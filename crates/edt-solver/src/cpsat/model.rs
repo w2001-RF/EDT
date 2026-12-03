@@ -135,6 +135,7 @@ pub fn build(
         .iter()
         .map(|p| (p.lesson, p.start, p.room))
         .collect();
+    let hinted_lessons: HashSet<LessonId> = hinted.iter().map(|h| h.0).collect();
     // Hint values of auxiliary variables, so the hint is complete.
     let mut aux_hint: Vec<(i32, i64)> = Vec::new();
 
@@ -350,8 +351,15 @@ pub fn build(
         if o.start.day == Weekday::Sat {
             cost += weights.saturday;
         }
+        let moved =
+            hinted_lessons.contains(&o.lesson) && !hinted.contains(&(o.lesson, o.start, o.room));
+        let change = if moved {
+            i64::from(params.change_penalty)
+        } else {
+            0
+        };
         if !o.pinned {
-            m.minimize_term(o.var, cost * i64::from(o.duration));
+            m.minimize_term(o.var, cost * i64::from(o.duration) + change);
         }
     }
     let hinted_var: HashSet<i32> = options

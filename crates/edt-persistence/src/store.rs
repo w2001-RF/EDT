@@ -1,6 +1,6 @@
 use crate::entities::{
     class, constraint, lesson, placement, room, subject, teacher, teacher_subject,
-    timetable_version,
+    timetable_version, version_teacher,
 };
 use crate::migration::Migrator;
 use crate::queries::QueryCatalog;
@@ -24,11 +24,11 @@ pub(crate) fn db_err(e: DbErr) -> RepositoryError {
     RepositoryError::Storage(e.to_string())
 }
 
-fn corrupt(what: impl std::fmt::Display) -> RepositoryError {
+pub(crate) fn corrupt(what: impl std::fmt::Display) -> RepositoryError {
     RepositoryError::Corrupt(what.to_string())
 }
 
-fn to_u32(v: i32, what: &str) -> RepoResult<u32> {
+pub(crate) fn to_u32(v: i32, what: &str) -> RepoResult<u32> {
     u32::try_from(v).map_err(|_| corrupt(format!("negative {what}: {v}")))
 }
 
@@ -40,7 +40,7 @@ fn to_u8(v: i32, what: &str) -> RepoResult<u8> {
     u8::try_from(v).map_err(|_| corrupt(format!("{what} out of range: {v}")))
 }
 
-fn id(v: u32) -> i32 {
+pub(crate) fn id(v: u32) -> i32 {
     // Ids are created by the school and stay far below i32::MAX.
     i32::try_from(v).unwrap_or(i32::MAX)
 }
@@ -134,6 +134,15 @@ impl SqlStore {
             created_at: m.created_at,
             solve_ms: m.solve_ms.map(i64::unsigned_abs),
             soft_penalty: m.soft_penalty.map(i64::unsigned_abs),
+            parent: m
+                .parent_id
+                .map(|p| to_u32(p, "parent id").map(VersionId))
+                .transpose()?,
+            period: match (m.valid_from, m.valid_to) {
+                (Some(first), Some(last)) => Some(Period { first, last }),
+                (None, None) => None,
+                _ => return Err(corrupt(format!("half-open period on version {}", m.id))),
+            },
         })
     }
 
@@ -160,9 +169,24 @@ impl SqlStore {
                 })
             })
             .collect::<RepoResult<Vec<_>>>()?;
+        let overrides = version_teacher::Entity::find()
+            .filter(version_teacher::Column::VersionId.eq(m.id))
+            .order_by_asc(version_teacher::Column::LessonId)
+            .all(&self.db)
+            .await
+            .map_err(db_err)?
+            .into_iter()
+            .map(|o| {
+                Ok(TeacherOverride {
+                    lesson: LessonId(to_u32(o.lesson_id, "lesson id")?),
+                    teacher: TeacherId(to_u32(o.teacher_id, "teacher id")?),
+                })
+            })
+            .collect::<RepoResult<Vec<_>>>()?;
         Ok(TimetableVersion {
             info: Self::version_info(&m)?,
             timetable: Timetable { placements },
+            overrides,
         })
     }
 }
@@ -431,6 +455,9 @@ impl TimetableRepository for SqlStore {
             status: Set(VersionStatus::Draft.code().to_owned()),
             solve_ms: Set(opt_i64(version.solve_ms)),
             soft_penalty: Set(opt_i64(version.soft_penalty)),
+            parent_id: Set(version.parent.map(|p| id(p.0))),
+            valid_from: Set(version.period.map(|p| p.first)),
+            valid_to: Set(version.period.map(|p| p.last)),
         }
         .insert(&txn)
         .await
@@ -450,6 +477,21 @@ impl TimetableRepository for SqlStore {
                 .await
                 .map_err(db_err)?;
         }
+        if !version.overrides.is_empty() {
+            let rows = version
+                .overrides
+                .iter()
+                .map(|o| version_teacher::ActiveModel {
+                    id: NotSet,
+                    version_id: Set(v.id),
+                    lesson_id: Set(id(o.lesson.0)),
+                    teacher_id: Set(id(o.teacher.0)),
+                });
+            version_teacher::Entity::insert_many(rows)
+                .exec_without_returning(&txn)
+                .await
+                .map_err(db_err)?;
+        }
         txn.commit().await.map_err(db_err)?;
         Ok(VersionId(to_u32(v.id, "version id")?))
     }
@@ -465,6 +507,7 @@ impl TimetableRepository for SqlStore {
 
     async fn latest_version(&self) -> RepoResult<Option<TimetableVersion>> {
         let m = timetable_version::Entity::find()
+            .filter(timetable_version::Column::ValidFrom.is_null())
             .order_by_desc(timetable_version::Column::Id)
             .one(&self.db)
             .await

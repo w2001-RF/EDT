@@ -12,8 +12,12 @@ build React → binaire Rust → environnement Python du solveur.
 ```sh
 docker compose up -d --build                     # api + postgres, http://localhost:8080
 docker compose run --rm api seed-demo            # école de démo (vide la base)
-docker compose --profile cache up -d             # + redis
+EDT_CACHE=redis://redis:6379 docker compose --profile cache up -d   # + cache Redis
 ```
+
+Sans Redis, l'API garde un cache en mémoire (`EDT_CACHE=memory`, défaut) ;
+`EDT_CACHE=off` le désactive. Si Redis est injoignable au démarrage, l'API
+le signale dans le journal et repasse en mémoire.
 
 MySQL 8.4 au lieu de PostgreSQL :
 
@@ -26,15 +30,26 @@ docker compose -f docker-compose.yml -f docker-compose.mysql.yml run --rm api se
 
 Vérification manuelle :
 
-1. `curl http://localhost:8080/health` → `{"status":"ok","solver":"cpsat"}`
-   (`"greedy"` signifie que le solveur CP-SAT n'a pas été trouvé dans l'image) ;
+1. `curl http://localhost:8080/health` → `{"status":"ok","solver":"cpsat","cache":"memory"}`
+   (`"greedy"` signifie que le solveur CP-SAT n'a pas été trouvé dans l'image ;
+   `"redis"` avec le profil `cache`) ;
 2. ouvrir http://localhost:8080, écran « Semaine type », bouton « Générer » :
    135 séances, 0 violation ;
 3. épingler une séance, la déplacer, valider la version, exporter le CSV ;
-4. écran « Calendrier annuel » : frise et volumes.
+4. écran « Calendrier annuel » : frise, volumes (cible, planifié, écart, cause),
+   « Ajouter un jour exceptionnel », confirmation d'une fête ;
+5. écran « Absences et remplacements » : M. Tazi → « Tout affecter » ;
+   Mme Chraibi (14 semaines) → « Créer la période et re-résoudre », relire
+   le diff, « Valider la version » ; le volume d'arabe ne perd plus d'heures ;
+6. écran « Versions » : liste et diff de chaque version.
 
 Variables utiles : `EDT_DB_PASSWORD`, `EDT_PORT` (défaut 8080), `EDT_LOG`,
-`EDT_DATABASE_URL` (base externe).
+`EDT_DATABASE_URL` (base externe), `EDT_CACHE`.
+
+Mise à jour d'une base existante : la migration `m0003_annual` (périodes,
+absences, remplacements, calendrier stocké) s'applique au démarrage
+(`auto_migrate`) ou avec `edt-api migrate`. Le calendrier 2026-2027 est
+enregistré en base au premier accès.
 
 ## Sans Docker
 

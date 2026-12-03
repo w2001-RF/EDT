@@ -1,5 +1,15 @@
 // In-memory stand-in for the Rust API, enough for ViewModel tests.
-import { createApiClient, type Instance, type Placement, type VersionView, type Violation } from "@edt/api-client";
+import {
+  createApiClient,
+  type AbsenceDetail,
+  type AbsenceSummary,
+  type CalendarView,
+  type Cover,
+  type Instance,
+  type Placement,
+  type VersionView,
+  type Violation,
+} from "@edt/api-client";
 import { DEFAULT_GRID } from "@edt/core";
 
 export function demoInstance(): Instance {
@@ -66,9 +76,110 @@ export class FakeServer {
         solve_ms: 38000,
         soft_penalty: 12,
         timetable: { placements },
+        overrides: [],
       },
       violations: [],
     };
+  }
+
+  calendar: CalendarView = {
+    name: "École Plus 2026-2027",
+    first_day: "2026-09-07",
+    last_day: "2026-10-01",
+    days: [
+      { date: "2026-09-04", kind: "staggered_start", label: "Rentrée collège" },
+      { date: "2026-09-06", kind: "sunday", label: null },
+      { date: "2026-09-07", kind: "teaching", label: null },
+      { date: "2026-09-08", kind: "teaching", label: null },
+      { date: "2026-10-01", kind: "provisional_holiday", label: "Fête test" },
+    ],
+    provisional: ["Fête test"],
+  };
+
+  /** Short absence of M. Alami (2 sessions) and a long one of M. Amrani. */
+  absences: AbsenceSummary[] = [
+    {
+      id: 1,
+      teacher: 1,
+      teacher_name: "M. Alami",
+      first: "2026-09-14",
+      last: "2026-09-15",
+      reason: "Événement familial",
+      status: "to_cover",
+      version: null,
+      sessions: 2,
+      covered: 0,
+      suggest_period: false,
+    },
+    {
+      id: 2,
+      teacher: 2,
+      teacher_name: "M. Amrani",
+      first: "2026-11-02",
+      last: "2027-02-07",
+      reason: "Congé de maternité",
+      status: "to_cover",
+      version: null,
+      sessions: 14,
+      covered: 0,
+      suggest_period: true,
+    },
+  ];
+  covers = new Map<string, Cover>();
+  periodValidated = false;
+
+  private detail(id: number): AbsenceDetail {
+    const summary = { ...this.absences.find((a) => a.id === id)! };
+    if (summary.status === "period_created") {
+      return {
+        summary,
+        sessions: [],
+        period: {
+          version: {
+            id: 2,
+            label: "v2",
+            backend: "cpsat",
+            status: this.periodValidated ? "validated" : "draft",
+            created_at: "2026-12-03T10:00:00Z",
+            solve_ms: 1200,
+            soft_penalty: 0,
+            parent: 1,
+            period: { first: summary.first, last: summary.last },
+          },
+          substitute: 3,
+          strategy: "moved_absent_lessons",
+          stats: null,
+          diff: {
+            moved: 1,
+            teacher_changed: 1,
+            added: 0,
+            removed: 0,
+            unchanged: 2,
+            changes: [
+              {
+                lesson: 2,
+                before: { start: { day: "TUE", index: 2 }, room: 2, teacher: 2 },
+                after: { start: { day: "WED", index: 0 }, room: 2, teacher: 3 },
+              },
+            ],
+          },
+        },
+      };
+    }
+    const sessions = [
+      { date: "2026-09-14", lesson: 1, start: { day: "MON" as const, index: 0 }, duration: 1, class: 1, subject: 1 },
+      { date: "2026-09-15", lesson: 3, start: { day: "TUE" as const, index: 1 }, duration: 1, class: 2, subject: 1 },
+    ].map((s) => ({
+      ...s,
+      cover: this.covers.get(`${s.date}-${s.lesson}`) ?? null,
+      options: [
+        { cover: { kind: "teacher" as const, teacher: 2 }, qualified: true, week_hours: 12, max_weekly_hours: 44 },
+        { cover: { kind: "study" as const, supervisor: 2 }, qualified: false, week_hours: 12, max_weekly_hours: 44 },
+      ],
+    }));
+    summary.covered = sessions.filter((s) => s.cover).length;
+    summary.status = summary.covered === summary.sessions ? "covered" : "to_cover";
+    return { summary, sessions, period: null };
   }
 
   fetch = async (input: Request | string | URL, init?: RequestInit): Promise<Response> => {
@@ -107,30 +218,141 @@ export class FakeServer {
       };
       return json(this.view);
     }
+    if (key === "POST /api/timetables/2/validate") {
+      this.periodValidated = true;
+      return json({ version: { ...this.view?.version, id: 2 }, violations: [] });
+    }
     if (req.method === "POST" && /\/validate$/.test(url.pathname) && this.view) {
       this.view = { ...this.view, version: { ...this.view.version, status: "validated" } };
       return json(this.view);
     }
-    if (key === "GET /api/calendar")
-      return json({
-        name: "École Plus 2026-2027",
-        first_day: "2026-09-07",
-        last_day: "2026-10-01",
-        days: [
-          { date: "2026-09-04", kind: "staggered_start", label: "Rentrée collège" },
-          { date: "2026-09-06", kind: "sunday", label: null },
-          { date: "2026-09-07", kind: "teaching", label: null },
-          { date: "2026-10-01", kind: "provisional_holiday", label: "Fête test" },
-        ],
-      });
-    if (key === "GET /api/calendar/annual")
+    if (key === "GET /api/calendar") return json(this.calendar);
+    if (key === "POST /api/calendar/exceptional-days") {
+      const body = (await req.json()) as { date: string; label: string };
+      if (body.date > this.calendar.last_day) return json({ error: "bad request: outside the school year" }, 400);
+      this.calendar = {
+        ...this.calendar,
+        days: this.calendar.days.map((d) => (d.date === body.date ? { ...d, kind: "exceptional", label: body.label } : d)),
+      };
+      return json(this.calendar);
+    }
+    if (key === "POST /api/calendar/holidays/confirm") {
+      const body = (await req.json()) as { label: string; shift_days: number };
+      this.calendar = {
+        ...this.calendar,
+        provisional: this.calendar.provisional.filter((p) => p !== body.label),
+        days: this.calendar.days.map((d) => (d.label === body.label ? { ...d, kind: "public_holiday" } : d)),
+      };
+      return json(this.calendar);
+    }
+    if (key === "GET /api/calendar/annual") {
+      const exceptional = this.calendar.days.some((d) => d.kind === "exceptional") ? 60 : 0;
       return json({
         version: 1,
-        teaching_days: 1,
+        period_versions: this.periodValidated ? [2] : [],
+        teaching_days: 2,
         sessions: 3,
-        deficits: [],
-        volumes: [{ class: 1, subject: 1, planned_minutes: 9000 }],
+        lines: [
+          {
+            class: 1,
+            subject: 1,
+            target_minutes: 10200,
+            nominal_minutes: 10200,
+            planned_minutes: 9000 - exceptional,
+            lost_holidays: 600,
+            lost_provisional: 0,
+            lost_exceptional: exceptional,
+            lost_ramadan: 600,
+            lost_absences: 0,
+          },
+          {
+            class: 2,
+            subject: 1,
+            target_minutes: 3000,
+            nominal_minutes: 3000,
+            planned_minutes: 3000,
+            lost_holidays: 0,
+            lost_provisional: 0,
+            lost_exceptional: 0,
+            lost_ramadan: 0,
+            lost_absences: 0,
+          },
+        ],
       });
+    }
+    if (key === "GET /api/absences") return json(this.absences.map((a) => this.detail(a.id).summary));
+    if (key === "POST /api/absences") {
+      const body = (await req.json()) as { teacher: number; first: string; last: string; reason: string | null };
+      if (body.last < body.first) return json({ error: "bad request: the absence ends before it starts" }, 400);
+      const id = this.absences.length + 1;
+      this.absences.unshift({
+        id,
+        ...body,
+        teacher_name: this.instance.teachers.find((t) => t.id === body.teacher)!.name,
+        status: "to_cover",
+        version: null,
+        sessions: 2,
+        covered: 0,
+        suggest_period: false,
+      });
+      return json(this.detail(id));
+    }
+    const absence = url.pathname.match(/^\/api\/absences\/(\d+)(\/[a-z-]+)?$/);
+    if (absence) {
+      const id = Number(absence[1]);
+      const action = `${req.method} ${absence[2] ?? ""}`;
+      if (action === "GET ") return json(this.detail(id));
+      if (action === "PUT /covers") {
+        const body = (await req.json()) as { date: string; lesson: number; cover: Cover };
+        this.covers.set(`${body.date}-${body.lesson}`, body.cover);
+        return json(this.detail(id));
+      }
+      if (action === "POST /auto-cover") {
+        for (const s of this.detail(id).sessions) if (!s.cover) this.covers.set(`${s.date}-${s.lesson}`, s.options[0]!.cover);
+        return json(this.detail(id));
+      }
+      if (action === "POST /period") {
+        const a = this.absences.find((x) => x.id === id)!;
+        a.status = "period_created";
+        a.version = 2;
+        return json(this.detail(id));
+      }
+    }
+    if (key === "GET /api/timetables")
+      return json([
+        {
+          id: 2,
+          label: "v2",
+          backend: "cpsat",
+          status: "draft",
+          created_at: "2026-12-03T10:00:00Z",
+          solve_ms: 1200,
+          soft_penalty: 0,
+          parent: 1,
+          period: { first: "2026-11-02", last: "2027-02-07" },
+        },
+        {
+          id: 1,
+          label: "v1",
+          backend: "cpsat",
+          status: "validated",
+          created_at: "2026-12-02T10:00:00Z",
+          solve_ms: 38000,
+          soft_penalty: 12,
+          parent: null,
+          period: null,
+        },
+      ]);
+    if (key === "GET /api/timetables/1/diff") return json({ error: "bad request: v1 has no earlier version" }, 400);
+    if (key === "GET /api/timetables/2/diff") {
+      this.absences[1]!.status = "period_created";
+      const plan = this.detail(2).period!;
+      return json({
+        from: { ...plan.version, id: 1, label: "v1", parent: null, period: null },
+        to: plan.version,
+        diff: plan.diff,
+      });
+    }
     return json({ error: `unhandled ${key}` }, 500);
   };
 

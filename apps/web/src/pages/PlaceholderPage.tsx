@@ -1,6 +1,5 @@
 const PHASE: Record<string, string> = {
-  absences: "phase 2 (réparation : remplacements, congés longs)",
-  versions: "phase 2 (versionnage et diff)",
+  constraints: "phase 3 (saisie en langage naturel avec l'assistant IA)",
 };
 
 export function PlaceholderPage({ title, route }: { title: string; route: string }) {

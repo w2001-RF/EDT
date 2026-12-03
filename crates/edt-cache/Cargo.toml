@@ -1,12 +1,20 @@
 [package]
 name = "edt-cache"
-description = "Cache trait: Redis, in-memory (moka) or disabled"
+description = "Cache-aside for frequent reads: Redis, in-memory (moka) or disabled"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+serde.workspace = true
+serde_json.workspace = true
+moka = { version = "0.12", features = ["future"] }
+redis = { version = "1", default-features = false, features = ["tokio-comp", "connection-manager"] }
+tracing = "0.1"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 
 [lints]
 workspace = true

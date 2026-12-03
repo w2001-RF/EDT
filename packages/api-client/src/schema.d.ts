@@ -4,6 +4,95 @@
  */
 
 export interface paths {
+    "/api/absences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** All absences with their cover progress, most recent first. */
+        get: operations["list_absences"];
+        put?: never;
+        /** Declares an absence; it starts "to cover". */
+        post: operations["declare_absence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/absences/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Sessions to cover with their best options, or the period version. */
+        get: operations["absence"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/absences/{id}/auto-cover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Gives every session still without a cover its best option. */
+        post: operations["auto_cover"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/absences/{id}/covers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** "Affecter": records who covers one session. */
+        put: operations["assign_cover"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/absences/{id}/period": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Long absence: a substitute takes the lessons in a draft period version,
+         *     re-solved with minimal changes. Review the diff, then validate it.
+         */
+        post: operations["plan_period"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/calendar": {
         parameters: {
             query?: never;
@@ -28,10 +117,47 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Latest timetable unfolded over the year: sessions and volumes per subject. */
+        /**
+         * Base week (and validated period versions) unfolded over the year:
+         *     volumes per class and subject, with lost hours by cause.
+         */
         get: operations["annual"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/calendar/exceptional-days": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** "Ajouter un jour exceptionnel": a day off decided by the school. */
+        post: operations["add_exceptional_day"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/calendar/holidays/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirms a lunar holiday at its official date. */
+        post: operations["confirm_holiday"];
         delete?: never;
         options?: never;
         head?: never;
@@ -139,6 +265,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/timetables/{id}/diff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What changed between two versions (moved sessions, teacher changes). */
+        get: operations["version_diff"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/timetables/{id}/export.csv": {
         parameters: {
             query?: never;
@@ -210,12 +353,44 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        Absence: {
+            /** Format: date */
+            first: string;
+            id: components["schemas"]["AbsenceId"];
+            /** Format: date */
+            last: string;
+            reason?: string | null;
+            status: components["schemas"]["AbsenceStatus"];
+            teacher: components["schemas"]["TeacherId"];
+            version?: components["schemas"]["VersionId"] | null;
+        };
+        AbsenceDetail: {
+            period?: components["schemas"]["PeriodPlan"] | null;
+            /** @description Empty once a period version covers the absence. */
+            sessions: components["schemas"]["SessionCover"][];
+            summary: components["schemas"]["AbsenceSummary"];
+        };
+        /** Format: int32 */
+        AbsenceId: number;
+        /** @enum {string} */
+        AbsenceStatus: "to_cover" | "period_created" | "covered";
+        AbsenceSummary: components["schemas"]["Absence"] & {
+            covered: number;
+            /** @description Sessions of the teacher on the teaching days of the absence. */
+            sessions: number;
+            /** @description Long enough to suggest a period version rather than session covers. */
+            suggest_period: boolean;
+            teacher_name: string;
+        };
         AnnualReport: {
-            deficits: components["schemas"]["VolumeGap"][];
+            /** @description Per class and subject: target, planned, and lost hours by cause. */
+            lines: components["schemas"]["VolumeLine"][];
+            /** @description Validated period versions used for their dates. */
+            period_versions: components["schemas"]["VersionId"][];
             sessions: number;
             teaching_days: number;
+            /** @description Base week unfolded over the year. */
             version: components["schemas"]["VersionId"];
-            volumes: components["schemas"]["VolumeLine"][];
         };
         /** @description Error body of every failed request. */
         ApiErrorBody: {
@@ -236,6 +411,8 @@ export interface components {
             /** Format: date */
             last_day: string;
             name: string;
+            /** @description Lunar holidays still to confirm (labels). */
+            provisional: string[];
         };
         /** Format: int32 */
         ClassId: number;
@@ -267,11 +444,45 @@ export interface components {
             /** @enum {string} */
             type: "TeacherMaxGaps";
         };
+        /** @description Who takes a session of the absent teacher. */
+        Cover: {
+            /** @enum {string} */
+            kind: "teacher";
+            teacher: components["schemas"]["TeacherId"];
+        } | {
+            /** @enum {string} */
+            kind: "study";
+            supervisor?: components["schemas"]["TeacherId"] | null;
+        };
+        CoverChoice: {
+            cover: components["schemas"]["Cover"];
+            /** Format: date */
+            date: string;
+            lesson: components["schemas"]["LessonId"];
+        };
+        /** @description A ranked way to cover a session. */
+        CoverOption: {
+            cover: components["schemas"]["Cover"];
+            /** Format: int32 */
+            max_weekly_hours: number;
+            /** @description The teacher may teach the subject (the hours count for the class). */
+            qualified: boolean;
+            /**
+             * Format: int32
+             * @description Hours of the teacher that week (own lessons and covers), before this one.
+             */
+            week_hours: number;
+        };
         /**
          * @description Classification of a single date, as drawn in the annual timeline.
          * @enum {string}
          */
         DayKind: "outside_year" | "sunday" | "staggered_start" | "break" | "public_holiday" | "provisional_holiday" | "exceptional" | "teaching" | "ramadan_teaching";
+        ExceptionalDay: {
+            /** Format: date */
+            date: string;
+            label: string;
+        };
         GenerateOptions: {
             /**
              * Format: int64
@@ -290,8 +501,19 @@ export interface components {
         /** @enum {string} */
         HalfDay: "morning" | "afternoon";
         Health: {
+            /** @description `memory`, `redis` or `disabled`. */
+            cache: string;
             solver: string;
             status: string;
+        };
+        HolidayConfirmation: {
+            /** @description Label of the provisional holiday, e.g. "Aïd Al-Fitr". */
+            label: string;
+            /**
+             * Format: int64
+             * @description Days between the provisional and the official date (-3 to 3).
+             */
+            shift_days: number;
         };
         /** @description Everything a backend needs to build a weekly timetable. */
         Instance: {
@@ -320,6 +542,48 @@ export interface components {
         };
         /** Format: int32 */
         LessonId: number;
+        /** @description What the school records when a teacher is absent. */
+        NewAbsence: {
+            /** Format: date */
+            first: string;
+            /**
+             * Format: date
+             * @description Inclusive.
+             */
+            last: string;
+            /**
+             * @description Free text for the school only. Never sent to the AI assistant: an
+             *     absence is passed on as an anonymous unavailability.
+             */
+            reason?: string | null;
+            teacher: components["schemas"]["TeacherId"];
+        };
+        /**
+         * @description Dates, inclusive, during which a period version replaces the base week
+         *     (e.g. a maternity leave covered by a temporary teacher).
+         */
+        Period: {
+            /** Format: date */
+            first: string;
+            /** Format: date */
+            last: string;
+        };
+        /** @description The period version created for a long absence, with its diff. */
+        PeriodPlan: {
+            diff: components["schemas"]["TimetableDiff"];
+            stats?: components["schemas"]["SolveStats"] | null;
+            strategy?: components["schemas"]["ReplanStrategy"] | null;
+            substitute?: components["schemas"]["TeacherId"] | null;
+            version: components["schemas"]["VersionInfo"];
+        };
+        PeriodRequest: {
+            substitute: components["schemas"]["SubstituteChoice"];
+            /**
+             * Format: int64
+             * @description Solver time limit in seconds (default 60).
+             */
+            time_limit_s?: number | null;
+        };
         /** @description Where and when a lesson takes place. */
         Placement: {
             lesson: components["schemas"]["LessonId"];
@@ -328,6 +592,15 @@ export interface components {
             room: components["schemas"]["RoomId"];
             start: components["schemas"]["Slot"];
         };
+        /**
+         * @description One lesson that differs. `before` is `None` for an added session,
+         *     `after` is `None` for a removed one.
+         */
+        PlacementChange: {
+            after?: components["schemas"]["SessionAt"] | null;
+            before?: components["schemas"]["SessionAt"] | null;
+            lesson: components["schemas"]["LessonId"];
+        };
         /** @description A manual change to one session of a draft. */
         PlacementEdit: {
             /** @description Pin or unpin (unchanged if absent). */
@@ -335,6 +608,11 @@ export interface components {
             room?: components["schemas"]["RoomId"] | null;
             start?: components["schemas"]["Slot"] | null;
         };
+        /**
+         * @description How the period version was obtained, from least to most disruptive.
+         * @enum {string}
+         */
+        ReplanStrategy: "same_slots" | "moved_absent_lessons" | "minimal_change";
         Room: {
             /** Format: int32 */
             capacity: number;
@@ -352,6 +630,28 @@ export interface components {
             id: components["schemas"]["ClassId"];
             /** Format: int32 */
             size: number;
+        };
+        /** @description Where, when and by whom a session is taught in one version. */
+        SessionAt: {
+            room: components["schemas"]["RoomId"];
+            start: components["schemas"]["Slot"];
+            teacher: components["schemas"]["TeacherId"];
+        };
+        SessionCover: components["schemas"]["SessionToCover"] & {
+            cover?: components["schemas"]["Cover"] | null;
+            /** @description Best options, qualified teachers first, then supervised study. */
+            options: components["schemas"]["CoverOption"][];
+        };
+        /** @description One dated session of the absent teacher. */
+        SessionToCover: {
+            class: components["schemas"]["ClassId"];
+            /** Format: date */
+            date: string;
+            /** Format: int32 */
+            duration: number;
+            lesson: components["schemas"]["LessonId"];
+            start: components["schemas"]["Slot"];
+            subject: components["schemas"]["SubjectId"];
         };
         /** @description One teaching slot: a day and the index of the hour within that day. */
         Slot: {
@@ -406,6 +706,15 @@ export interface components {
         };
         /** Format: int32 */
         SubjectId: number;
+        SubstituteChoice: {
+            /** @enum {string} */
+            kind: "existing";
+            teacher: components["schemas"]["TeacherId"];
+        } | {
+            /** @enum {string} */
+            kind: "new";
+            name: string;
+        };
         Teacher: {
             id: components["schemas"]["TeacherId"];
             /**
@@ -419,15 +728,41 @@ export interface components {
         };
         /** Format: int32 */
         TeacherId: number;
+        /**
+         * @description In a period version, `lesson` is taught by `teacher` instead of the
+         *     lesson's usual teacher.
+         */
+        TeacherOverride: {
+            lesson: components["schemas"]["LessonId"];
+            teacher: components["schemas"]["TeacherId"];
+        };
         Timetable: {
             placements: components["schemas"]["Placement"][];
+        };
+        TimetableDiff: {
+            added: number;
+            /** @description Changed lessons, by lesson id. */
+            changes: components["schemas"]["PlacementChange"][];
+            /** @description Sessions whose time or room changed. */
+            moved: number;
+            removed: number;
+            /** @description Sessions taught by another teacher. */
+            teacher_changed: number;
+            unchanged: number;
         };
         /**
          * @description A saved, dated solution. Every solve produces a new draft version; a
          *     human validates it before it is published.
          */
         TimetableVersion: components["schemas"]["VersionInfo"] & {
+            /** @description Lessons taught by another teacher in this version (period versions). */
+            overrides: components["schemas"]["TeacherOverride"][];
             timetable: components["schemas"]["Timetable"];
+        };
+        VersionDiff: {
+            diff: components["schemas"]["TimetableDiff"];
+            from: components["schemas"]["VersionInfo"];
+            to: components["schemas"]["VersionInfo"];
         };
         /** Format: int32 */
         VersionId: number;
@@ -438,6 +773,8 @@ export interface components {
             created_at: string;
             id: components["schemas"]["VersionId"];
             label: string;
+            parent?: components["schemas"]["VersionId"] | null;
+            period?: components["schemas"]["Period"] | null;
             /** Format: int64 */
             soft_penalty?: number | null;
             /** Format: int64 */
@@ -528,20 +865,50 @@ export interface components {
             /** @enum {string} */
             type: "TeacherOverloaded";
         };
-        /** @description Gap between the target and the planned volume, for the "Volume annuel" panel. */
-        VolumeGap: {
-            class: components["schemas"]["ClassId"];
-            /** Format: int32 */
-            planned_minutes: number;
-            subject: components["schemas"]["SubjectId"];
-            /** Format: int32 */
-            target_minutes: number;
-        };
+        /** @description Annual volume of one class and subject, with what was lost and why. */
         VolumeLine: {
             class: components["schemas"]["ClassId"];
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Lost to absences without a qualified substitute.
+             */
+            lost_absences: number;
+            /**
+             * Format: int32
+             * @description Lost to days off decided by the school.
+             */
+            lost_exceptional: number;
+            /**
+             * Format: int32
+             * @description Lost to confirmed public holidays.
+             */
+            lost_holidays: number;
+            /**
+             * Format: int32
+             * @description Lost to lunar holidays not confirmed yet.
+             */
+            lost_provisional: number;
+            /**
+             * Format: int32
+             * @description Lost to the shortened Ramadan slots.
+             */
+            lost_ramadan: number;
+            /**
+             * Format: int32
+             * @description Weekly volume times every school week (holidays included).
+             */
+            nominal_minutes: number;
+            /**
+             * Format: int32
+             * @description Really taught.
+             */
             planned_minutes: number;
             subject: components["schemas"]["SubjectId"];
+            /**
+             * Format: int32
+             * @description Official target if known, else the nominal volume.
+             */
+            target_minutes: number;
         };
         /**
          * @description School days. Sunday is never a teaching day.
@@ -557,6 +924,202 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    list_absences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AbsenceSummary"][];
+                };
+            };
+        };
+    };
+    declare_absence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewAbsence"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AbsenceDetail"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    absence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Absence id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AbsenceDetail"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    auto_cover: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Absence id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AbsenceDetail"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    assign_cover: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Absence id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CoverChoice"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AbsenceDetail"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Teacher not free, or absence covered by a period */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    plan_period: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Absence id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PeriodRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AbsenceDetail"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Infeasible: see detail */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
     calendar: {
         parameters: {
             query?: never;
@@ -594,6 +1157,68 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    add_exceptional_day: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExceptionalDay"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarView"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    confirm_holiday: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HolidayConfirmation"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarView"];
+                };
+            };
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -767,15 +1392,49 @@ export interface operations {
             };
         };
     };
-    export_csv: {
+    version_diff: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Version to compare with (default: the parent, else the previous one). */
+                against?: number;
+            };
             header?: never;
             path: {
                 /** @description Version id */
                 id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionDiff"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    export_csv: {
+        parameters: {
+            query: {
                 /** @description Class id. */
                 class: number;
+            };
+            header?: never;
+            path: {
+                /** @description Version id */
+                id: number;
             };
             cookie?: never;
         };

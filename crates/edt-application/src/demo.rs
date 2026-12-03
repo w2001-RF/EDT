@@ -176,5 +176,36 @@ pub async fn seed<S: SchoolStore>(store: &S) -> AppResult<()> {
     for c in constraints() {
         store.add_constraint(&c).await?;
     }
+    store
+        .save_calendar(&edt_calendar::presets::ecole_plus_2026_2027())
+        .await?;
+    for a in absences() {
+        store.add_absence(&a).await?;
+    }
     Ok(())
+}
+
+/// The three absences of the mock-up (dates are examples).
+pub fn absences() -> Vec<NewAbsence> {
+    let d = |y, m, day| chrono::NaiveDate::from_ymd_opt(y, m, day).expect("valid demo date");
+    vec![
+        NewAbsence {
+            teacher: TeacherId(5), // M. Tazi
+            first: d(2026, 9, 14),
+            last: d(2026, 9, 15),
+            reason: Some("Événement familial".into()),
+        },
+        NewAbsence {
+            teacher: TeacherId(3), // Mme Chraibi, 14 weeks
+            first: d(2026, 11, 2),
+            last: d(2027, 2, 7),
+            reason: Some("Congé de maternité".into()),
+        },
+        NewAbsence {
+            teacher: TeacherId(1), // M. Alami
+            first: d(2026, 9, 17),
+            last: d(2026, 9, 17),
+            reason: Some("Formation".into()),
+        },
+    ]
 }

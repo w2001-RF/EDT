@@ -5,6 +5,7 @@
 //! hand-written queries, one variant per SQL dialect, for the hot paths.
 //! Callers never see SQL.
 
+mod annual;
 pub mod entities;
 pub mod migration;
 pub mod queries;

@@ -8,20 +8,39 @@ Moteur Rust qui produit, pour chaque classe, un emploi du temps annuel daté en 
 
 Documentation : [architecture](docs/architecture.md) · [spécification des écrans](docs/specification-ecrans.md) · [maquettes](docs/maquettes/maquettes-edt.html)
 
-## État : phase 1 terminée (MVP web hebdomadaire)
+## État : phase 2 terminée (annuel, absences, versions)
 
 | Brique | État |
 | --- | --- |
-| `edt-domain` | Entités, grille hebdomadaire, DSL de contraintes (`ConstraintSpec`), traits de repository, versions brouillon/validée |
+| `edt-domain` | Entités, grille hebdomadaire, DSL de contraintes (`ConstraintSpec`), traits de repository, versions brouillon/validée, versions de période (remplaçant par séance), absences et remplacements, diff de versions |
 | `edt-validator` (+ `edt-validator-wasm`) | Contrôle des contraintes dures, natif et compilé en WebAssembly pour le navigateur |
-| `edt-calendar` | Classement des jours, fêtes provisoires, grille Ramadan, dépliage, volumes et déficits ; préréglage 2026-2027 |
-| `edt-solver` | Backend **CP-SAT** (OR-Tools via `python/cpsat-runner`) avec démarrage à chaud, explication des infaisabilités (noyau minimal) ; backend glouton de secours |
+| `edt-calendar` | Classement des jours, fêtes provisoires (confirmation), jours exceptionnels, grille Ramadan, dépliage par période, **compteurs de volume** (cible, planifié, heures perdues par cause) ; calendrier stocké en base, préréglage 2026-2027 |
+| `edt-solver` | Backend **CP-SAT** (OR-Tools via `python/cpsat-runner`) avec démarrage à chaud, explication des infaisabilités (noyau minimal), **pénalité par changement** (perturbation minimale) ; backend glouton de secours |
+| `edt-repair` | Absence courte : séances à couvrir, remplaçants qualifiés et libres classés par charge (plafond hebdomadaire), étude surveillée, affectation automatique. Absence longue : vacataire, re-résolution en trois paliers (mêmes créneaux → seules les séances de l'absent bougent → changements minimaux) |
+| `edt-cache` | Cache-aside Redis, mémoire (moka) ou désactivé ; vidé à chaque écriture |
 | `edt-persistence` | SeaORM 2 (PostgreSQL, MySQL/MariaDB, SQLite), migrations, `SqlStore`, `QueryCatalog` par dialecte |
-| `edt-application` | Génération (épinglage, hint), édition de séance, validation de version, exports CSV et **FET** (`.fet`), dépliage annuel |
+| `edt-application` | Génération (épinglage, hint), édition de séance, validation de version, exports CSV et **FET** (`.fet`), dépliage annuel, absences (déclarer, proposer, affecter, période longue), diff de versions |
 | `edt-api` | API axum documentée en OpenAPI (`/api/openapi.json`) ; sert aussi l'application web |
-| `packages/*` | Client API typé (généré depuis l'OpenAPI), `core` (formatage, couleurs), ViewModels MobX testés, validateur WASM |
-| `apps/web` | React 19 + Vite : écrans « Semaine type » (générer, épingler, déplacer avec contrôle WASM, valider, exporter) et « Calendrier annuel » |
-| `edt-repair`, `edt-cache`, `edt-worker`, `edt-desktop`, `apps/mobile`, IA | Phases suivantes |
+| `packages/*` | Client API typé (généré depuis l'OpenAPI), `core` (formatage, couleurs, dates), ViewModels MobX testés, validateur WASM |
+| `apps/web` | React 19 + Vite : « Semaine type », « Calendrier annuel » (volumes, jours exceptionnels, fêtes à confirmer), « Absences et remplacements », « Versions » (diff) |
+| `edt-worker`, `edt-desktop`, `apps/mobile`, IA, benchmark Pumpkin/SolverForge (1 bis) | Phases suivantes |
+
+Choix de la phase 2 :
+
+- **Remplaçants sans MIP.** L'architecture prévoyait `good_lp` + HiGHS pour
+  l'affectation. Pour une absence, les séances d'un même enseignant ne se
+  chevauchent jamais : le classement par séance (qualifié, libre, sous le
+  plafond, charge la plus basse) suffit, en pur Rust, sans dépendance C++.
+  Le MIP reste possible derrière la même fonction si plusieurs absences
+  simultanées l'exigent.
+- **Version de période.** Une absence longue produit une version datée
+  (`period`) qui remplace la semaine de base sur ses dates une fois validée ;
+  le remplaçant est une substitution d'enseignant par séance, donc le
+  validateur (y compris WASM) est inchangé.
+- **Cibles annuelles.** Sans les grilles horaires officielles (AREF), la cible
+  est le volume nominal de la semaine type ; l'écart montre les heures perdues
+  (fériés, fêtes provisoires, jours exceptionnels, Ramadan, absences non
+  remplacées).
 
 ## Démarrer
 
@@ -52,7 +71,7 @@ FET (AGPL) reste un outil externe :
 ## Commandes
 
 ```sh
-cargo test --workspace              # SQLite toujours ; PostgreSQL/MySQL si EDT_TEST_POSTGRES_URL / EDT_TEST_MYSQL_URL
+cargo test --workspace              # SQLite toujours ; PostgreSQL/MySQL/Redis si EDT_TEST_POSTGRES_URL / EDT_TEST_MYSQL_URL / EDT_TEST_REDIS_URL
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all
 pnpm -r typecheck && pnpm -r test   # ViewModels (vitest) + validateur WASM

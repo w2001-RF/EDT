@@ -99,3 +99,35 @@ export function formatDuration(ms: number | null | undefined): string {
 export function formatHours(minutes: number): string {
   return `${Math.round(minutes / 60)} h`;
 }
+
+const WEEKDAYS_SHORT = ["Dim.", "Lun.", "Mar.", "Mer.", "Jeu.", "Ven.", "Sam."];
+const MONTHS_SHORT = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+
+function parseIso(iso: string): Date {
+  return new Date(`${iso}T00:00:00Z`);
+}
+
+/** "Lun. 14 sept." (or "Lun. 14 sept. 2026") from an ISO date (`2026-09-14`). */
+export function formatDate(iso: string, withYear = false): string {
+  const d = parseIso(iso);
+  const s = `${WEEKDAYS_SHORT[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS_SHORT[d.getUTCMonth()]}`;
+  return withYear ? `${s} ${d.getUTCFullYear()}` : s;
+}
+
+/** Calendar days from `first` to `last`, both included. */
+export function daysBetween(first: string, last: string): number {
+  return Math.round((parseIso(last).getTime() - parseIso(first).getTime()) / 86_400_000) + 1;
+}
+
+/** "2 jours", "14 semaines" (whole weeks only), "1 jour". */
+export function formatSpan(first: string, last: string): string {
+  const days = daysBetween(first, last);
+  if (days >= 14 && days % 7 === 0) return `${days / 7} semaines`;
+  return days === 1 ? "1 jour" : `${days} jours`;
+}
+
+/** Signed gap in hours: "−12 h", "+3 h", "0 h". */
+export function formatGap(minutes: number): string {
+  const h = Math.round(minutes / 60);
+  return h === 0 ? "0 h" : `${h > 0 ? "−" : "+"}${Math.abs(h)} h`;
+}

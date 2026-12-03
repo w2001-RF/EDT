@@ -10,6 +10,262 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/api/absences": {
+      "get": {
+        "tags": [],
+        "summary": "All absences with their cover progress, most recent first.",
+        "operationId": "list_absences",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AbsenceSummary"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [],
+        "summary": "Declares an absence; it starts \"to cover\".",
+        "operationId": "declare_absence",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewAbsence"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AbsenceDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/absences/{id}": {
+      "get": {
+        "tags": [],
+        "summary": "Sessions to cover with their best options, or the period version.",
+        "operationId": "absence",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Absence id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AbsenceDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/absences/{id}/auto-cover": {
+      "post": {
+        "tags": [],
+        "summary": "Gives every session still without a cover its best option.",
+        "operationId": "auto_cover",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Absence id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AbsenceDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/absences/{id}/covers": {
+      "put": {
+        "tags": [],
+        "summary": "\"Affecter\": records who covers one session.",
+        "operationId": "assign_cover",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Absence id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CoverChoice"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AbsenceDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Teacher not free, or absence covered by a period",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/absences/{id}/period": {
+      "post": {
+        "tags": [],
+        "summary": "Long absence: a substitute takes the lessons in a draft period version,\nre-solved with minimal changes. Review the diff, then validate it.",
+        "operationId": "plan_period",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Absence id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeriodRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AbsenceDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Infeasible: see detail",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/calendar": {
       "get": {
         "tags": [],
@@ -31,7 +287,7 @@
     "/api/calendar/annual": {
       "get": {
         "tags": [],
-        "summary": "Latest timetable unfolded over the year: sessions and volumes per subject.",
+        "summary": "Base week (and validated period versions) unfolded over the year:\nvolumes per class and subject, with lost hours by cause.",
         "operationId": "annual",
         "responses": {
           "200": {
@@ -44,6 +300,80 @@
             }
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/calendar/exceptional-days": {
+      "post": {
+        "tags": [],
+        "summary": "\"Ajouter un jour exceptionnel\": a day off decided by the school.",
+        "operationId": "add_exceptional_day",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExceptionalDay"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarView"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/calendar/holidays/confirm": {
+      "post": {
+        "tags": [],
+        "summary": "Confirms a lunar holiday at its official date.",
+        "operationId": "confirm_holiday",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HolidayConfirmation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarView"
+                }
+              }
+            }
+          },
+          "400": {
             "content": {
               "application/json": {
                 "schema": {
@@ -242,6 +572,57 @@
         }
       }
     },
+    "/api/timetables/{id}/diff": {
+      "get": {
+        "tags": [],
+        "summary": "What changed between two versions (moved sessions, teacher changes).",
+        "operationId": "version_diff",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Version id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "against",
+            "in": "query",
+            "description": "Version to compare with (default: the parent, else the previous one).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionDiff"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/timetables/{id}/export.csv": {
       "get": {
         "tags": [],
@@ -261,7 +642,7 @@
           },
           {
             "name": "class",
-            "in": "path",
+            "in": "query",
             "description": "Class id.",
             "required": true,
             "schema": {
@@ -406,21 +787,151 @@
   },
   "components": {
     "schemas": {
+      "Absence": {
+        "type": "object",
+        "required": [
+          "id",
+          "teacher",
+          "first",
+          "last",
+          "status"
+        ],
+        "properties": {
+          "first": {
+            "type": "string",
+            "format": "date"
+          },
+          "id": {
+            "$ref": "#/components/schemas/AbsenceId"
+          },
+          "last": {
+            "type": "string",
+            "format": "date"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/AbsenceStatus"
+          },
+          "teacher": {
+            "$ref": "#/components/schemas/TeacherId"
+          },
+          "version": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/VersionId",
+                "description": "Period version created for a long absence."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "AbsenceDetail": {
+        "type": "object",
+        "required": [
+          "summary",
+          "sessions"
+        ],
+        "properties": {
+          "period": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PeriodPlan"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SessionCover"
+            },
+            "description": "Empty once a period version covers the absence."
+          },
+          "summary": {
+            "$ref": "#/components/schemas/AbsenceSummary"
+          }
+        }
+      },
+      "AbsenceId": {
+        "type": "integer",
+        "format": "int32",
+        "minimum": 0
+      },
+      "AbsenceStatus": {
+        "type": "string",
+        "enum": [
+          "to_cover",
+          "period_created",
+          "covered"
+        ]
+      },
+      "AbsenceSummary": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Absence"
+          },
+          {
+            "type": "object",
+            "required": [
+              "teacher_name",
+              "sessions",
+              "covered",
+              "suggest_period"
+            ],
+            "properties": {
+              "covered": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "sessions": {
+                "type": "integer",
+                "description": "Sessions of the teacher on the teaching days of the absence.",
+                "minimum": 0
+              },
+              "suggest_period": {
+                "type": "boolean",
+                "description": "Long enough to suggest a period version rather than session covers."
+              },
+              "teacher_name": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
       "AnnualReport": {
         "type": "object",
         "required": [
           "version",
+          "period_versions",
           "teaching_days",
           "sessions",
-          "volumes",
-          "deficits"
+          "lines"
         ],
         "properties": {
-          "deficits": {
+          "lines": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/VolumeGap"
-            }
+              "$ref": "#/components/schemas/VolumeLine"
+            },
+            "description": "Per class and subject: target, planned, and lost hours by cause."
+          },
+          "period_versions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VersionId"
+            },
+            "description": "Validated period versions used for their dates."
           },
           "sessions": {
             "type": "integer",
@@ -431,13 +942,8 @@
             "minimum": 0
           },
           "version": {
-            "$ref": "#/components/schemas/VersionId"
-          },
-          "volumes": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/VolumeLine"
-            }
+            "$ref": "#/components/schemas/VersionId",
+            "description": "Base week unfolded over the year."
           }
         }
       },
@@ -488,7 +994,8 @@
           "name",
           "first_day",
           "last_day",
-          "days"
+          "days",
+          "provisional"
         ],
         "properties": {
           "days": {
@@ -507,6 +1014,13 @@
           },
           "name": {
             "type": "string"
+          },
+          "provisional": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Lunar holidays still to confirm (labels)."
           }
         }
       },
@@ -641,6 +1155,105 @@
           }
         ]
       },
+      "Cover": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "A qualified teacher teaches the lesson: the hours count for the subject.",
+            "required": [
+              "teacher",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "teacher"
+                ]
+              },
+              "teacher": {
+                "$ref": "#/components/schemas/TeacherId"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Supervised study: the class is looked after, the lesson is lost.",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "study"
+                ]
+              },
+              "supervisor": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/TeacherId"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        ],
+        "description": "Who takes a session of the absent teacher."
+      },
+      "CoverChoice": {
+        "type": "object",
+        "required": [
+          "date",
+          "lesson",
+          "cover"
+        ],
+        "properties": {
+          "cover": {
+            "$ref": "#/components/schemas/Cover"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "lesson": {
+            "$ref": "#/components/schemas/LessonId"
+          }
+        }
+      },
+      "CoverOption": {
+        "type": "object",
+        "description": "A ranked way to cover a session.",
+        "required": [
+          "cover",
+          "qualified",
+          "week_hours",
+          "max_weekly_hours"
+        ],
+        "properties": {
+          "cover": {
+            "$ref": "#/components/schemas/Cover"
+          },
+          "max_weekly_hours": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "qualified": {
+            "type": "boolean",
+            "description": "The teacher may teach the subject (the hours count for the class)."
+          },
+          "week_hours": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Hours of the teacher that week (own lessons and covers), before this one.",
+            "minimum": 0
+          }
+        }
+      },
       "DayKind": {
         "type": "string",
         "description": "Classification of a single date, as drawn in the annual timeline.",
@@ -655,6 +1268,22 @@
           "teaching",
           "ramadan_teaching"
         ]
+      },
+      "ExceptionalDay": {
+        "type": "object",
+        "required": [
+          "date",
+          "label"
+        ],
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "label": {
+            "type": "string"
+          }
+        }
       },
       "GenerateOptions": {
         "type": "object",
@@ -717,14 +1346,37 @@
         "type": "object",
         "required": [
           "status",
-          "solver"
+          "solver",
+          "cache"
         ],
         "properties": {
+          "cache": {
+            "type": "string",
+            "description": "`memory`, `redis` or `disabled`."
+          },
           "solver": {
             "type": "string"
           },
           "status": {
             "type": "string"
+          }
+        }
+      },
+      "HolidayConfirmation": {
+        "type": "object",
+        "required": [
+          "label",
+          "shift_days"
+        ],
+        "properties": {
+          "label": {
+            "type": "string",
+            "description": "Label of the provisional holiday, e.g. \"Aïd Al-Fitr\"."
+          },
+          "shift_days": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Days between the provisional and the official date (-3 to 3)."
           }
         }
       },
@@ -824,6 +1476,121 @@
         "format": "int32",
         "minimum": 0
       },
+      "NewAbsence": {
+        "type": "object",
+        "description": "What the school records when a teacher is absent.",
+        "required": [
+          "teacher",
+          "first",
+          "last"
+        ],
+        "properties": {
+          "first": {
+            "type": "string",
+            "format": "date"
+          },
+          "last": {
+            "type": "string",
+            "format": "date",
+            "description": "Inclusive."
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Free text for the school only. Never sent to the AI assistant: an\nabsence is passed on as an anonymous unavailability."
+          },
+          "teacher": {
+            "$ref": "#/components/schemas/TeacherId"
+          }
+        }
+      },
+      "Period": {
+        "type": "object",
+        "description": "Dates, inclusive, during which a period version replaces the base week\n(e.g. a maternity leave covered by a temporary teacher).",
+        "required": [
+          "first",
+          "last"
+        ],
+        "properties": {
+          "first": {
+            "type": "string",
+            "format": "date"
+          },
+          "last": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "PeriodPlan": {
+        "type": "object",
+        "description": "The period version created for a long absence, with its diff.",
+        "required": [
+          "version",
+          "diff"
+        ],
+        "properties": {
+          "diff": {
+            "$ref": "#/components/schemas/TimetableDiff"
+          },
+          "stats": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SolveStats"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "strategy": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReplanStrategy",
+                "description": "How it was obtained (known right after creation only)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "substitute": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TeacherId"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version": {
+            "$ref": "#/components/schemas/VersionInfo"
+          }
+        }
+      },
+      "PeriodRequest": {
+        "type": "object",
+        "required": [
+          "substitute"
+        ],
+        "properties": {
+          "substitute": {
+            "$ref": "#/components/schemas/SubstituteChoice"
+          },
+          "time_limit_s": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Solver time limit in seconds (default 60).",
+            "minimum": 0
+          }
+        }
+      },
       "Placement": {
         "type": "object",
         "description": "Where and when a lesson takes place.",
@@ -846,6 +1613,38 @@
           },
           "start": {
             "$ref": "#/components/schemas/Slot"
+          }
+        }
+      },
+      "PlacementChange": {
+        "type": "object",
+        "description": "One lesson that differs. `before` is `None` for an added session,\n`after` is `None` for a removed one.",
+        "required": [
+          "lesson"
+        ],
+        "properties": {
+          "after": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SessionAt"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "before": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SessionAt"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lesson": {
+            "$ref": "#/components/schemas/LessonId"
           }
         }
       },
@@ -883,6 +1682,15 @@
             ]
           }
         }
+      },
+      "ReplanStrategy": {
+        "type": "string",
+        "description": "How the period version was obtained, from least to most disruptive.",
+        "enum": [
+          "same_slots",
+          "moved_absent_lessons",
+          "minimal_change"
+        ]
       },
       "Room": {
         "type": "object",
@@ -944,6 +1752,93 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          }
+        }
+      },
+      "SessionAt": {
+        "type": "object",
+        "description": "Where, when and by whom a session is taught in one version.",
+        "required": [
+          "start",
+          "room",
+          "teacher"
+        ],
+        "properties": {
+          "room": {
+            "$ref": "#/components/schemas/RoomId"
+          },
+          "start": {
+            "$ref": "#/components/schemas/Slot"
+          },
+          "teacher": {
+            "$ref": "#/components/schemas/TeacherId"
+          }
+        }
+      },
+      "SessionCover": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/SessionToCover"
+          },
+          {
+            "type": "object",
+            "required": [
+              "options"
+            ],
+            "properties": {
+              "cover": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Cover"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "options": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/CoverOption"
+                },
+                "description": "Best options, qualified teachers first, then supervised study."
+              }
+            }
+          }
+        ]
+      },
+      "SessionToCover": {
+        "type": "object",
+        "description": "One dated session of the absent teacher.",
+        "required": [
+          "date",
+          "lesson",
+          "start",
+          "duration",
+          "class",
+          "subject"
+        ],
+        "properties": {
+          "class": {
+            "$ref": "#/components/schemas/ClassId"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "duration": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "lesson": {
+            "$ref": "#/components/schemas/LessonId"
+          },
+          "start": {
+            "$ref": "#/components/schemas/Slot"
+          },
+          "subject": {
+            "$ref": "#/components/schemas/SubjectId"
           }
         }
       },
@@ -1098,6 +1993,48 @@
         "format": "int32",
         "minimum": 0
       },
+      "SubstituteChoice": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "A teacher of the school.",
+            "required": [
+              "teacher",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "existing"
+                ]
+              },
+              "teacher": {
+                "$ref": "#/components/schemas/TeacherId"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A temporary teacher (vacataire) with the absent teacher's subjects\nand weekly ceiling.",
+            "required": [
+              "name",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "new"
+                ]
+              },
+              "name": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
       "Teacher": {
         "type": "object",
         "required": [
@@ -1133,6 +2070,22 @@
         "format": "int32",
         "minimum": 0
       },
+      "TeacherOverride": {
+        "type": "object",
+        "description": "In a period version, `lesson` is taught by `teacher` instead of the\nlesson's usual teacher.",
+        "required": [
+          "lesson",
+          "teacher"
+        ],
+        "properties": {
+          "lesson": {
+            "$ref": "#/components/schemas/LessonId"
+          },
+          "teacher": {
+            "$ref": "#/components/schemas/TeacherId"
+          }
+        }
+      },
       "Timetable": {
         "type": "object",
         "required": [
@@ -1147,6 +2100,48 @@
           }
         }
       },
+      "TimetableDiff": {
+        "type": "object",
+        "required": [
+          "changes",
+          "moved",
+          "teacher_changed",
+          "added",
+          "removed",
+          "unchanged"
+        ],
+        "properties": {
+          "added": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlacementChange"
+            },
+            "description": "Changed lessons, by lesson id."
+          },
+          "moved": {
+            "type": "integer",
+            "description": "Sessions whose time or room changed.",
+            "minimum": 0
+          },
+          "removed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "teacher_changed": {
+            "type": "integer",
+            "description": "Sessions taught by another teacher.",
+            "minimum": 0
+          },
+          "unchanged": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
       "TimetableVersion": {
         "allOf": [
           {
@@ -1155,9 +2150,17 @@
           {
             "type": "object",
             "required": [
-              "timetable"
+              "timetable",
+              "overrides"
             ],
             "properties": {
+              "overrides": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/TeacherOverride"
+                },
+                "description": "Lessons taught by another teacher in this version (period versions)."
+              },
               "timetable": {
                 "$ref": "#/components/schemas/Timetable"
               }
@@ -1165,6 +2168,25 @@
           }
         ],
         "description": "A saved, dated solution. Every solve produces a new draft version; a\nhuman validates it before it is published."
+      },
+      "VersionDiff": {
+        "type": "object",
+        "required": [
+          "from",
+          "to",
+          "diff"
+        ],
+        "properties": {
+          "diff": {
+            "$ref": "#/components/schemas/TimetableDiff"
+          },
+          "from": {
+            "$ref": "#/components/schemas/VersionInfo"
+          },
+          "to": {
+            "$ref": "#/components/schemas/VersionInfo"
+          }
+        }
       },
       "VersionId": {
         "type": "integer",
@@ -1194,6 +2216,26 @@
           },
           "label": {
             "type": "string"
+          },
+          "parent": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/VersionId"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "period": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Period"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "soft_penalty": {
             "type": [
@@ -1566,22 +2608,65 @@
           }
         ]
       },
-      "VolumeGap": {
+      "VolumeLine": {
         "type": "object",
-        "description": "Gap between the target and the planned volume, for the \"Volume annuel\" panel.",
+        "description": "Annual volume of one class and subject, with what was lost and why.",
         "required": [
           "class",
           "subject",
           "target_minutes",
-          "planned_minutes"
+          "nominal_minutes",
+          "planned_minutes",
+          "lost_holidays",
+          "lost_provisional",
+          "lost_exceptional",
+          "lost_ramadan",
+          "lost_absences"
         ],
         "properties": {
           "class": {
             "$ref": "#/components/schemas/ClassId"
           },
+          "lost_absences": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Lost to absences without a qualified substitute.",
+            "minimum": 0
+          },
+          "lost_exceptional": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Lost to days off decided by the school.",
+            "minimum": 0
+          },
+          "lost_holidays": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Lost to confirmed public holidays.",
+            "minimum": 0
+          },
+          "lost_provisional": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Lost to lunar holidays not confirmed yet.",
+            "minimum": 0
+          },
+          "lost_ramadan": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Lost to the shortened Ramadan slots.",
+            "minimum": 0
+          },
+          "nominal_minutes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Weekly volume times every school week (holidays included).",
+            "minimum": 0
+          },
           "planned_minutes": {
             "type": "integer",
             "format": "int32",
+            "description": "Really taught.",
             "minimum": 0
           },
           "subject": {
@@ -1590,28 +2675,8 @@
           "target_minutes": {
             "type": "integer",
             "format": "int32",
+            "description": "Official target if known, else the nominal volume.",
             "minimum": 0
-          }
-        }
-      },
-      "VolumeLine": {
-        "type": "object",
-        "required": [
-          "class",
-          "subject",
-          "planned_minutes"
-        ],
-        "properties": {
-          "class": {
-            "$ref": "#/components/schemas/ClassId"
-          },
-          "planned_minutes": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          },
-          "subject": {
-            "$ref": "#/components/schemas/SubjectId"
           }
         }
       },

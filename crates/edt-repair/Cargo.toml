@@ -1,13 +1,22 @@
 [package]
 name = "edt-repair"
-description = "Absence repair: substitute assignment (MIP) and minimal-perturbation re-solve"
+description = "Absence repair: ranked substitutes for short absences, minimal-change re-solve for long ones"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+utoipa = { workspace = true, optional = true }
 edt-domain.workspace = true
+edt-calendar.workspace = true
+edt-solver.workspace = true
+edt-validator.workspace = true
+chrono.workspace = true
+serde.workspace = true
+
+[features]
+openapi = ["dep:utoipa", "edt-domain/openapi", "edt-solver/openapi"]
 
 [lints]
 workspace = true

@@ -9,7 +9,11 @@ pub struct Migrator;
 #[sea_orm_migration::async_trait::async_trait]
 impl MigratorTrait for Migrator {
     fn migrations() -> Vec<Box<dyn MigrationTrait>> {
-        vec![Box::new(M0001Init), Box::new(M0002VersionStatus)]
+        vec![
+            Box::new(M0001Init),
+            Box::new(M0002VersionStatus),
+            Box::new(M0003Annual),
+        ]
     }
 }
 
@@ -283,6 +287,198 @@ impl MigrationTrait for M0002VersionStatus {
             m.alter_table(
                 Table::alter()
                     .table(VersionCols::Table)
+                    .drop_column(col)
+                    .to_owned(),
+            )
+            .await?;
+        }
+        Ok(())
+    }
+}
+
+/// Phase 2: period versions, absences and covers, stored calendar.
+struct M0003Annual;
+
+impl MigrationName for M0003Annual {
+    fn name(&self) -> &str {
+        "m0003_annual"
+    }
+}
+
+#[derive(DeriveIden)]
+enum VersionPeriod {
+    #[sea_orm(iden = "timetable_versions")]
+    Table,
+    ParentId,
+    ValidFrom,
+    ValidTo,
+}
+
+#[derive(DeriveIden)]
+enum VersionTeachers {
+    Table,
+    Id,
+    VersionId,
+    LessonId,
+    TeacherId,
+}
+
+#[derive(DeriveIden)]
+enum Absences {
+    Table,
+    Id,
+    TeacherId,
+    FirstDay,
+    LastDay,
+    Reason,
+    Status,
+    VersionId,
+}
+
+#[derive(DeriveIden)]
+enum Covers {
+    Table,
+    Id,
+    AbsenceId,
+    OnDate,
+    LessonId,
+    Kind,
+    TeacherId,
+}
+
+#[derive(DeriveIden)]
+enum SchoolCalendars {
+    Table,
+    Id,
+    Name,
+    FirstDay,
+    LastDay,
+    RamadanSlotMinutes,
+}
+
+#[derive(DeriveIden)]
+enum CalendarEntries {
+    Table,
+    Id,
+    Label,
+    Kind,
+    FirstDay,
+    LastDay,
+}
+
+#[sea_orm_migration::async_trait::async_trait]
+impl MigrationTrait for M0003Annual {
+    async fn up(&self, m: &SchemaManager) -> Result<(), DbErr> {
+        for col in [
+            integer_null(VersionPeriod::ParentId),
+            date_null(VersionPeriod::ValidFrom),
+            date_null(VersionPeriod::ValidTo),
+        ] {
+            m.alter_table(
+                Table::alter()
+                    .table(VersionPeriod::Table)
+                    .add_column(col)
+                    .to_owned(),
+            )
+            .await?;
+        }
+        m.create_table(
+            Table::create()
+                .table(VersionTeachers::Table)
+                .col(pk_auto(VersionTeachers::Id))
+                .col(integer(VersionTeachers::VersionId))
+                .col(integer(VersionTeachers::LessonId))
+                .col(integer(VersionTeachers::TeacherId))
+                .to_owned(),
+        )
+        .await?;
+        m.create_index(
+            Index::create()
+                .name("idx_version_teachers_version")
+                .table(VersionTeachers::Table)
+                .col(VersionTeachers::VersionId)
+                .to_owned(),
+        )
+        .await?;
+        m.create_table(
+            Table::create()
+                .table(Absences::Table)
+                .col(pk_auto(Absences::Id))
+                .col(integer(Absences::TeacherId))
+                .col(date(Absences::FirstDay))
+                .col(date(Absences::LastDay))
+                .col(text_null(Absences::Reason))
+                .col(string(Absences::Status))
+                .col(integer_null(Absences::VersionId))
+                .to_owned(),
+        )
+        .await?;
+        m.create_table(
+            Table::create()
+                .table(Covers::Table)
+                .col(pk_auto(Covers::Id))
+                .col(integer(Covers::AbsenceId))
+                .col(date(Covers::OnDate))
+                .col(integer(Covers::LessonId))
+                // `teacher` or `study`; the teacher is the supervisor for study.
+                .col(string(Covers::Kind))
+                .col(integer_null(Covers::TeacherId))
+                .to_owned(),
+        )
+        .await?;
+        m.create_index(
+            Index::create()
+                .name("idx_covers_session")
+                .table(Covers::Table)
+                .col(Covers::AbsenceId)
+                .col(Covers::OnDate)
+                .col(Covers::LessonId)
+                .unique()
+                .to_owned(),
+        )
+        .await?;
+        m.create_table(
+            Table::create()
+                .table(SchoolCalendars::Table)
+                .col(integer(SchoolCalendars::Id).primary_key())
+                .col(string(SchoolCalendars::Name))
+                .col(date(SchoolCalendars::FirstDay))
+                .col(date(SchoolCalendars::LastDay))
+                .col(integer(SchoolCalendars::RamadanSlotMinutes))
+                .to_owned(),
+        )
+        .await?;
+        m.create_table(
+            Table::create()
+                .table(CalendarEntries::Table)
+                .col(pk_auto(CalendarEntries::Id))
+                .col(string(CalendarEntries::Label))
+                .col(string(CalendarEntries::Kind))
+                .col(date(CalendarEntries::FirstDay))
+                .col(date(CalendarEntries::LastDay))
+                .to_owned(),
+        )
+        .await
+    }
+
+    async fn down(&self, m: &SchemaManager) -> Result<(), DbErr> {
+        for t in [
+            CalendarEntries::Table.into_iden(),
+            SchoolCalendars::Table.into_iden(),
+            Covers::Table.into_iden(),
+            Absences::Table.into_iden(),
+            VersionTeachers::Table.into_iden(),
+        ] {
+            m.drop_table(Table::drop().table(t).to_owned()).await?;
+        }
+        for col in [
+            VersionPeriod::ValidTo,
+            VersionPeriod::ValidFrom,
+            VersionPeriod::ParentId,
+        ] {
+            m.alter_table(
+                Table::alter()
+                    .table(VersionPeriod::Table)
                     .drop_column(col)
                     .to_owned(),
             )

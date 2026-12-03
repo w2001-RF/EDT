@@ -24,6 +24,11 @@ pub struct Config {
     pub cpsat_runner_dir: PathBuf,
     /// Explicit runner command; overrides `cpsat_runner_dir` when set.
     pub cpsat_runner_command: Option<Vec<String>>,
+    /// `memory` (default, one instance), `off`, or `redis://host:6379`
+    /// (several API instances).
+    pub cache: String,
+    /// Lifetime of a cached read, in seconds.
+    pub cache_ttl_s: u64,
 }
 
 impl Default for Config {
@@ -37,6 +42,8 @@ impl Default for Config {
             solver: "cpsat".into(),
             cpsat_runner_dir: PathBuf::from("python/cpsat-runner"),
             cpsat_runner_command: None,
+            cache: "memory".into(),
+            cache_ttl_s: 300,
         }
     }
 }
@@ -53,6 +60,19 @@ impl Config {
 }
 
 impl Config {
+    /// Builds the configured cache. A cache that cannot start (Redis down)
+    /// falls back to memory with a warning: the cache is never required.
+    pub async fn cache(&self) -> edt_cache::Cache {
+        let ttl = std::time::Duration::from_secs(self.cache_ttl_s.max(1));
+        match edt_cache::Cache::from_setting(&self.cache, ttl).await {
+            Ok(c) => c,
+            Err(e) => {
+                tracing::warn!(error = %e, "cache unavailable: using the in-memory cache");
+                edt_cache::Cache::memory(ttl)
+            }
+        }
+    }
+
     /// Builds the configured solver. Falls back to the greedy baseline, with a
     /// warning, when CP-SAT is configured but its runner is not installed.
     pub fn backend(&self) -> std::sync::Arc<dyn edt_solver::TimetableBackend> {

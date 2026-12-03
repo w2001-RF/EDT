@@ -1,9 +1,10 @@
 //! Repository traits, one per aggregate. Implemented by `edt-persistence`;
 //! the application layer only sees these interfaces.
 
+use crate::absence::{Absence, AbsenceStatus, CoverAssignment, NewAbsence};
 use crate::constraint::RecordedConstraint;
 use crate::entities::{Lesson, Room, SchoolClass, Subject, Teacher};
-use crate::ids::{ClassId, TeacherId, VersionId};
+use crate::ids::{AbsenceId, ClassId, TeacherId, VersionId};
 use crate::timetable::{
     NewVersion, Placement, Timetable, TimetableVersion, VersionInfo, VersionStatus,
 };
@@ -66,6 +67,7 @@ pub trait TimetableRepository: Send + Sync {
         timetable: &Timetable,
     ) -> impl Future<Output = RepoResult<VersionId>> + Send;
     fn version(&self, id: VersionId) -> impl Future<Output = RepoResult<TimetableVersion>> + Send;
+    /// Latest base version: the whole-year week, not a period version.
     fn latest_version(&self) -> impl Future<Output = RepoResult<Option<TimetableVersion>>> + Send;
     /// All versions, newest first, without placements.
     fn list_versions(&self) -> impl Future<Output = RepoResult<Vec<VersionInfo>>> + Send;
@@ -80,4 +82,33 @@ pub trait TimetableRepository: Send + Sync {
         id: VersionId,
         status: VersionStatus,
     ) -> impl Future<Output = RepoResult<()>> + Send;
+}
+
+pub trait AbsenceRepository: Send + Sync {
+    fn add_absence(
+        &self,
+        absence: &NewAbsence,
+    ) -> impl Future<Output = RepoResult<AbsenceId>> + Send;
+    fn absence(&self, id: AbsenceId) -> impl Future<Output = RepoResult<Absence>> + Send;
+    /// All absences, most recent first date first.
+    fn all_absences(&self) -> impl Future<Output = RepoResult<Vec<Absence>>> + Send;
+    fn set_absence_status(
+        &self,
+        id: AbsenceId,
+        status: AbsenceStatus,
+        version: Option<VersionId>,
+    ) -> impl Future<Output = RepoResult<()>> + Send;
+    /// Covers of one absence, by date then lesson.
+    fn covers(
+        &self,
+        id: AbsenceId,
+    ) -> impl Future<Output = RepoResult<Vec<CoverAssignment>>> + Send;
+    /// Covers of every absence overlapping the dates (inclusive).
+    fn covers_between(
+        &self,
+        first: chrono::NaiveDate,
+        last: chrono::NaiveDate,
+    ) -> impl Future<Output = RepoResult<Vec<CoverAssignment>>> + Send;
+    /// Inserts or replaces the cover of (absence, date, lesson).
+    fn save_cover(&self, cover: &CoverAssignment) -> impl Future<Output = RepoResult<()>> + Send;
 }

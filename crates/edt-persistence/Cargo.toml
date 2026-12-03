@@ -8,6 +8,7 @@ rust-version.workspace = true
 
 [dependencies]
 edt-domain.workspace = true
+edt-calendar.workspace = true
 chrono.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
@@ -27,6 +28,7 @@ sea-orm-migration = { version = "2.0.4", default-features = false, features = [
 ] }
 
 [dev-dependencies]
+chrono.workspace = true
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 
 [lints]

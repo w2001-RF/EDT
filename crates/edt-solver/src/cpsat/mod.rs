@@ -113,6 +113,8 @@ impl TimetableBackend for CpSatBackend {
                 Ok(s) => {
                     warm = SolveParams {
                         hint: s.timetable,
+                        // Changes are counted against the caller's hint only.
+                        change_penalty: 0,
                         ..params.clone()
                     };
                     &warm

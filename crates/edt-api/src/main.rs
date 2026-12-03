@@ -3,7 +3,6 @@
 use edt_api::{AppState, config::Config, router};
 use edt_persistence::SqlStore;
 use std::process::ExitCode;
-use std::sync::Arc;
 
 #[tokio::main]
 async fn main() -> ExitCode {
@@ -58,13 +57,15 @@ async fn run(command: &str, config: Config) -> Result<(), Box<dyn std::error::Er
             let state = AppState {
                 store,
                 backend: config.backend(),
-                calendar: Arc::new(edt_calendar::presets::ecole_plus_2026_2027()),
+                cache: config.cache().await,
             };
             let state_solver = state.backend.name();
+            let state_cache = state.cache.kind();
             let app = router(state, config.web_dir.clone());
             let listener = tokio::net::TcpListener::bind(&config.bind).await?;
             tracing::info!(
                 solver = state_solver,
+                cache = state_cache,
                 "listening on http://{}",
                 listener.local_addr()?
             );

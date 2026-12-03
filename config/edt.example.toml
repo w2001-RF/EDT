@@ -17,3 +17,9 @@ cpsat_runner_dir = "python/cpsat-runner"
 # cpsat_runner_command = [".venv/bin/python", "-m", "cpsat_runner"]
 # Directory of the React build, served by the same process:
 # web_dir = "apps/web/dist"
+
+# Cache of the heavy reads (calendar, annual volumes, absences), cleared after
+# every write: "memory" (one API instance), "off", or "redis://host:6379"
+# (several instances). If Redis cannot be reached, the API uses memory.
+cache = "memory"
+cache_ttl_s = 300

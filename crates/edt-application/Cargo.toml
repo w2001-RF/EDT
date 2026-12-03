@@ -12,16 +12,19 @@ edt-domain.workspace = true
 edt-validator.workspace = true
 edt-solver.workspace = true
 edt-calendar.workspace = true
+edt-repair.workspace = true
+chrono.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 tokio = { version = "1", features = ["rt"] }
 
 [dev-dependencies]
 edt-persistence.workspace = true
+edt-repair.workspace = true
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 
 [features]
-openapi = ["dep:utoipa", "edt-domain/openapi", "edt-validator/openapi", "edt-solver/openapi", "edt-calendar/openapi"]
+openapi = ["dep:utoipa", "edt-domain/openapi", "edt-validator/openapi", "edt-solver/openapi", "edt-calendar/openapi", "edt-repair/openapi"]
 
 [lints]
 workspace = true

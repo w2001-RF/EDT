@@ -1,10 +1,12 @@
 //! Application layer: use cases orchestrating repositories, solver and
 //! calendar. Knows the domain traits only, never a concrete database.
 
+pub mod annual;
 pub mod demo;
 pub mod fet;
 pub mod use_cases;
 
+use edt_calendar::CalendarRepository;
 use edt_domain::repository::*;
 
 /// Everything the use cases need from storage.
@@ -16,6 +18,8 @@ pub trait SchoolStore:
     + LessonRepository
     + ConstraintRepository
     + TimetableRepository
+    + AbsenceRepository
+    + CalendarRepository
 {
 }
 
@@ -27,6 +31,8 @@ impl<T> SchoolStore for T where
         + LessonRepository
         + ConstraintRepository
         + TimetableRepository
+        + AbsenceRepository
+        + CalendarRepository
 {
 }
 

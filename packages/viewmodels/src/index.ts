@@ -2,3 +2,6 @@
 export * from "./week";
 export * from "./calendar";
 export * from "./shell";
+export * from "./absences";
+export * from "./versions";
+export * from "./diff";

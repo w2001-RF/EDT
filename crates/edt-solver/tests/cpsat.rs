@@ -251,3 +251,44 @@ fn missing_runner_is_reported() {
         Err(SolveError::Unavailable { .. })
     ));
 }
+
+#[test]
+fn change_penalty_keeps_the_previous_timetable() {
+    let Some(b) = backend() else { return };
+    let mut inst = instance();
+    let first = b.solve(&inst, &params()).expect("feasible").timetable;
+
+    // The maths teacher becomes unavailable on the day where they teach most.
+    let mut per_day = std::collections::BTreeMap::new();
+    for p in &first.placements {
+        if inst.lesson(p.lesson).unwrap().teacher == TeacherId(1) {
+            *per_day.entry(p.start.day).or_insert(0) += 1;
+        }
+    }
+    let (&day, &forced) = per_day.iter().max_by_key(|(_, n)| **n).unwrap();
+    inst.constraints.push(ConstraintSpec::TeacherUnavailable {
+        teacher: TeacherId(1),
+        day,
+        half_day: None,
+        strength: Strength::Hard,
+    });
+
+    let p = SolveParams {
+        hint: first.clone(),
+        change_penalty: 1000,
+        ..params()
+    };
+    let second = b.solve(&inst, &p).expect("feasible").timetable;
+    assert!(validate(&inst, &second).is_empty());
+    let changed = second
+        .placements
+        .iter()
+        .filter(|p| !first.placements.contains(p))
+        .count();
+    assert!(changed >= forced);
+    // Only the forced sessions, plus at most one swap each, may move.
+    assert!(
+        changed <= 2 * forced,
+        "{changed} changes for {forced} forced"
+    );
+}

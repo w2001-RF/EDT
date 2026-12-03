@@ -26,9 +26,15 @@ jobs:
         ports: ["3306:3306"]
         options: >-
           --health-cmd "mysqladmin ping -pedt" --health-interval 5s --health-timeout 3s --health-retries 20
+      redis:
+        image: redis:7
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
     env:
       EDT_TEST_POSTGRES_URL: postgres://edt:edt@localhost:5432/edt_test
       EDT_TEST_MYSQL_URL: mysql://root:edt@127.0.0.1:3306/edt_test
+      EDT_TEST_REDIS_URL: redis://127.0.0.1:6379
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable

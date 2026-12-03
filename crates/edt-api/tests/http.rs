@@ -15,7 +15,7 @@ async fn app() -> axum::Router {
     let state = AppState {
         store,
         backend: Arc::new(GreedyBackend),
-        calendar: Arc::new(edt_calendar::presets::ecole_plus_2026_2027()),
+        cache: edt_cache::Cache::memory(std::time::Duration::from_secs(60)),
     };
     router(state, None)
 }
@@ -178,10 +178,27 @@ async fn openapi_document_lists_every_route() {
         "/api/timetables/{id}/placements/{lesson}",
         "/api/timetables/{id}/validate",
         "/api/timetables/{id}/export.csv",
+        "/api/timetables/{id}/diff",
         "/api/calendar",
         "/api/calendar/annual",
+        "/api/calendar/exceptional-days",
+        "/api/calendar/holidays/confirm",
+        "/api/absences",
+        "/api/absences/{id}",
+        "/api/absences/{id}/covers",
+        "/api/absences/{id}/auto-cover",
+        "/api/absences/{id}/period",
     ] {
         assert!(paths.contains_key(p), "missing {p}");
+    }
+    // Query strings are documented as such (not as path parameters).
+    for (path, name) in [
+        ("/api/timetables/{id}/export.csv", "class"),
+        ("/api/timetables/{id}/diff", "against"),
+    ] {
+        let params = paths[path]["get"]["parameters"].as_array().unwrap();
+        let p = params.iter().find(|p| p["name"] == name).unwrap();
+        assert_eq!(p["in"], "query", "{path} {name}");
     }
     for schema in [
         "Instance",
@@ -189,10 +206,171 @@ async fn openapi_document_lists_every_route() {
         "Violation",
         "GenerationReport",
         "ConstraintSpec",
+        "AbsenceDetail",
+        "VolumeLine",
+        "TimetableDiff",
     ] {
         assert!(
             doc["components"]["schemas"].get(schema).is_some(),
             "missing schema {schema}"
         );
     }
+}
+
+#[tokio::test]
+async fn absences_covers_periods_and_cached_volumes() {
+    let app = app().await;
+    let (s, _) = call(&app, "POST", "/api/timetables/generate", None).await;
+    assert_eq!(s, StatusCode::OK);
+    let (_, health) = call(&app, "GET", "/health", None).await;
+    assert_eq!(health["cache"], "memory");
+
+    let (s, list) = call(&app, "GET", "/api/absences", None).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(list.as_array().unwrap().len(), 3);
+    let tazi = list
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["teacher_name"] == "M. Tazi")
+        .unwrap()
+        .clone();
+    assert_eq!(tazi["status"], "to_cover");
+    assert_eq!(tazi["suggest_period"], false);
+    assert!(tazi["sessions"].as_u64().unwrap() > 1);
+    let id = tazi["id"].as_u64().unwrap();
+
+    let (s, annual) = call(&app, "GET", "/api/calendar/annual", None).await;
+    assert_eq!(s, StatusCode::OK);
+    let lost = |a: &Value| {
+        a["lines"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|l| l["lost_absences"].as_u64().unwrap())
+            .sum::<u64>()
+    };
+    let lost_before = lost(&annual);
+
+    // Cover the first session by hand, the rest automatically.
+    let (s, detail) = call(&app, "GET", &format!("/api/absences/{id}"), None).await;
+    assert_eq!(s, StatusCode::OK);
+    let session = detail["sessions"][0].clone();
+    let option = session["options"][0].clone();
+    assert_eq!(option["qualified"], true);
+    let (s, detail) = call(
+        &app,
+        "PUT",
+        &format!("/api/absences/{id}/covers"),
+        Some(json!({
+            "date": session["date"],
+            "lesson": session["lesson"],
+            "cover": option["cover"],
+        })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{detail}");
+    assert_eq!(detail["summary"]["covered"], 1);
+    let (s, detail) = call(
+        &app,
+        "POST",
+        &format!("/api/absences/{id}/auto-cover"),
+        None,
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(detail["summary"]["status"], "covered");
+
+    // The write cleared the cached annual report: fewer lost hours now.
+    let (_, annual) = call(&app, "GET", "/api/calendar/annual", None).await;
+    assert!(lost(&annual) < lost_before);
+
+    // A new long absence becomes a period version with a new substitute.
+    let (s, declared) = call(
+        &app,
+        "POST",
+        "/api/absences",
+        Some(json!({
+            "teacher": 9, "first": "2027-01-04", "last": "2027-03-19", "reason": null
+        })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{declared}");
+    assert_eq!(declared["summary"]["suggest_period"], true);
+    let long = declared["summary"]["id"].as_u64().unwrap();
+    let (s, planned) = call(
+        &app,
+        "POST",
+        &format!("/api/absences/{long}/period"),
+        Some(json!({ "substitute": { "kind": "new", "name": "M. Vacataire" } })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{planned}");
+    assert_eq!(planned["summary"]["status"], "period_created");
+    assert_eq!(planned["period"]["strategy"], "same_slots");
+    let version = planned["period"]["version"]["id"].as_u64().unwrap();
+    let (s, diff) = call(
+        &app,
+        "GET",
+        &format!("/api/timetables/{version}/diff"),
+        None,
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(diff["diff"]["teacher_changed"], 10, "SVT, 5 classes x 2 h");
+    let (s, _) = call(
+        &app,
+        "POST",
+        &format!("/api/absences/{long}/auto-cover"),
+        None,
+    )
+    .await;
+    assert_eq!(s, StatusCode::CONFLICT);
+
+    // Bad input is a 400.
+    let (s, _) = call(
+        &app,
+        "POST",
+        "/api/absences",
+        Some(json!({ "teacher": 1, "first": "2027-01-10", "last": "2027-01-04", "reason": null })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+
+    // Calendar edits show up in the timeline.
+    let (s, cal) = call(
+        &app,
+        "POST",
+        "/api/calendar/exceptional-days",
+        Some(json!({ "date": "2026-10-05", "label": "Journée pédagogique" })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{cal}");
+    let day = |cal: &Value, date: &str| {
+        cal["days"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|d| d["date"] == date)
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(day(&cal, "2026-10-05")["kind"], "exceptional");
+    assert!(
+        cal["provisional"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("Aïd Al-Fitr"))
+    );
+    let (s, cal) = call(
+        &app,
+        "POST",
+        "/api/calendar/holidays/confirm",
+        Some(json!({ "label": "Aïd Al-Fitr", "shift_days": 0 })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(day(&cal, "2027-03-10")["kind"], "public_holiday");
+    let (_, cached) = call(&app, "GET", "/api/calendar", None).await;
+    assert_eq!(day(&cached, "2027-03-10")["kind"], "public_holiday");
 }
