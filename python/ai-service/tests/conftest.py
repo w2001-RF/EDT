@@ -14,6 +14,7 @@ class FakeLlm:
     answers: dict[str, Any] = field(default_factory=dict)
     calls: list[dict[str, Any]] = field(default_factory=list)
     error: Exception | None = None
+    name: str = "fake"
 
     async def structured(self, *, system, prompt, output: type[BaseModel], effort):
         self.calls.append({"system": system, "prompt": prompt, "output": output, "effort": effort})

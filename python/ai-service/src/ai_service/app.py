@@ -12,6 +12,7 @@ from collections.abc import Awaitable, Callable
 from typing import TypeVar
 
 import anthropic
+import httpx2
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
@@ -26,7 +27,17 @@ from .contract import (
     WhatIfFacts,
     WhatIfSummary,
 )
-from .llm import CachedLlm, ClaudeLlm, Llm, LlmError, LlmUnavailable
+from .llm import (
+    CachedLlm,
+    ClaudeLlm,
+    FallbackLlm,
+    GroqLlm,
+    Llm,
+    LlmError,
+    LlmUnavailable,
+    OllamaLlm,
+    Retry,
+)
 
 R = TypeVar("R", bound=BaseModel)
 
@@ -70,13 +81,51 @@ def create_app(llm: Llm, model: str = "") -> FastAPI:
     return app
 
 
+def models_from_env(env: dict[str, str] | None = None) -> list[tuple[Llm, float]]:
+    """The models to ask, in order, each with the timeout of one call.
+
+    Claude always comes first (`ANTHROPIC_API_KEY` or an `ant auth login`
+    profile; without either it is skipped at once). Groq is added when
+    `GROQ_API_KEY` is set, Ollama when `EDT_AI_OLLAMA_MODEL` names a local
+    model. `EDT_AI_PROVIDERS` (e.g. `groq,ollama`) chooses and orders them.
+    """
+    env = dict(os.environ) if env is None else env
+    wanted = [p.strip() for p in env.get("EDT_AI_PROVIDERS", "claude,groq,ollama").split(",")]
+    models: list[tuple[Llm, float]] = []
+    for provider in filter(None, wanted):
+        if provider == "claude":
+            # Retries are done by FallbackLlm, which can then move on; the
+            # httpx clients have no timeout of their own: FallbackLlm sets it per call.
+            client = anthropic.AsyncAnthropic(max_retries=0)
+            models.append((ClaudeLlm(client=client, model=env.get("EDT_AI_MODEL", "claude-opus-5-5")),
+                           float(env.get("EDT_AI_CLAUDE_TIMEOUT_S", "60"))))
+        elif provider == "groq":
+            if key := env.get("GROQ_API_KEY"):
+                models.append((GroqLlm(client=httpx2.AsyncClient(timeout=None), api_key=key,
+                                       model=env.get("EDT_AI_GROQ_MODEL", "openai/gpt-oss-120b")),
+                               float(env.get("EDT_AI_GROQ_TIMEOUT_S", "30"))))
+        elif provider == "ollama":
+            if model := env.get("EDT_AI_OLLAMA_MODEL"):
+                models.append((OllamaLlm(client=httpx2.AsyncClient(timeout=None), model=model,
+                                         base_url=env.get("EDT_AI_OLLAMA_URL", "http://127.0.0.1:11434")),
+                               float(env.get("EDT_AI_OLLAMA_TIMEOUT_S", "60"))))
+        else:
+            raise ValueError(f"EDT_AI_PROVIDERS : fournisseur inconnu « {provider} »")
+    if not models:
+        raise ValueError("EDT_AI_PROVIDERS : aucun modèle utilisable")
+    return models
+
+
 def app_from_env() -> FastAPI:
-    """Production app. Credentials come from the environment
-    (`ANTHROPIC_API_KEY`, or an `ant auth login` profile)."""
-    model = os.environ.get("EDT_AI_MODEL", "claude-opus-5-5")
+    """Production app: Claude, then Groq and Ollama when configured, with
+    retries, and a cache in front."""
+    chain = FallbackLlm(
+        models_from_env(),
+        Retry(deadline_s=float(os.environ.get("EDT_AI_DEADLINE_S", "110"))),
+    )
     llm = CachedLlm(
-        ClaudeLlm(client=anthropic.AsyncAnthropic(), model=model),
+        chain,
         max_entries=int(os.environ.get("EDT_AI_CACHE_ENTRIES", "256")),
         ttl_s=float(os.environ.get("EDT_AI_CACHE_TTL_S", "3600")),
     )
-    return create_app(llm, model)
+    return create_app(llm, chain.name)

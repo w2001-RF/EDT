@@ -23,7 +23,7 @@ Documentation : [architecture](docs/architecture.md) · [spécification des écr
 | `edt-api` | API axum documentée en OpenAPI (`/api/openapi.json`) ; sert aussi l'application web |
 | `packages/*` | Client API typé (généré depuis l'OpenAPI), `core` (formatage, couleurs, dates), ViewModels MobX testés, validateur WASM |
 | `apps/web` | React 19 + Vite : « Semaine type » (avec le panneau Assistant IA), « Calendrier annuel » (volumes, jours exceptionnels, fêtes à confirmer), « Absences et remplacements » (recommandation de l'assistant), « Contraintes » (liste, « Et sans ? »), « Versions » (diff) |
-| `python/ai-service` | FastAPI sans état, Claude (`claude-opus-5-5`, sorties JSON typées) : phrase → contrainte, explication des conflits, recommandation de remplaçants avec brouillons de messages, résumé d'un scénario |
+| `python/ai-service` | FastAPI sans état, Claude (`claude-opus-5-5`) puis Groq et Ollama en secours (sorties JSON typées, réessais) : phrase → contrainte, explication des conflits, recommandation de remplaçants avec brouillons de messages, résumé d'un scénario |
 | `python/data-pipelines` | `edt-data` : classeur Excel de l'école (modèle, nettoyage, contrôles de cohérence, import), statistiques DuckDB (volumes dispensés, charges, remplacements) |
 | `edt-worker`, `edt-desktop`, `apps/mobile`, benchmark Pumpkin/SolverForge (1 bis) | Phases suivantes |
 
@@ -80,6 +80,7 @@ Assistant IA (facultatif) :
 
 ```sh
 ant auth login                      # ou : export ANTHROPIC_API_KEY=...
+# secours facultatifs : export GROQ_API_KEY=... ; export EDT_AI_OLLAMA_MODEL=qwen3:8b
 cd python/ai-service && uv sync && uv run ai-service   # http://127.0.0.1:8090
 # puis dans edt.toml : ai_service_url = "http://127.0.0.1:8090"
 ```
