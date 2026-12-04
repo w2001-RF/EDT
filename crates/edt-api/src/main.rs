@@ -39,7 +39,14 @@ async fn main() -> ExitCode {
 }
 
 async fn run(command: &str, config: Config) -> Result<(), Box<dyn std::error::Error>> {
-    let store = SqlStore::connect(&config.database_url).await?;
+    let store = SqlStore::connect(&config.database_url).await.map_err(|e| {
+        format!(
+            "cannot reach the database at {} ({e}). Is the server running and \
+                 does the database exist? Set database_url in edt.toml or \
+                 EDT_DATABASE_URL; sqlite://edt.sqlite?mode=rwc needs no server.",
+            redact(&config.database_url)
+        )
+    })?;
     match command {
         "migrate" => {
             store.migrate().await?;
@@ -83,4 +90,22 @@ async fn run(command: &str, config: Config) -> Result<(), Box<dyn std::error::Er
         }
     }
     Ok(())
+}
+
+/// The database URL without its password, safe to log.
+fn redact(url: &str) -> String {
+    let Some((scheme, rest)) = url.split_once("://") else {
+        return url.to_owned();
+    };
+    match rest.split_once('@') {
+        Some((user_info, host)) => {
+            let user = user_info.split(':').next().unwrap_or_default();
+            if user_info.contains(':') {
+                format!("{scheme}://{user}:***@{host}")
+            } else {
+                url.to_owned()
+            }
+        }
+        None => url.to_owned(),
+    }
 }
