@@ -206,7 +206,7 @@ def test_groq_and_ollama_requests():
     url, auth, body = seen["ollama"]
     assert url == "http://127.0.0.1:11434/api/chat"
     assert auth is None
-    assert (body["model"], body["stream"]) == ("qwen3:8b", False)
+    assert (body["model"], body["stream"]) == ("qwen3.5:4b", False)
     assert body["format"]["title"] == "WhatIfSummary"
 
 
