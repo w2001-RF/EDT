@@ -9,7 +9,9 @@ import {
   type Cover,
   type CoverOption,
   type Instance,
+  type Lang,
   type NewAbsence,
+  type SubstituteAdvice,
   type SessionCover,
 } from "@edt/api-client";
 import { DEFAULT_GRID, formatDate, formatSpan, slotEnd, slotStart } from "@edt/core";
@@ -66,6 +68,8 @@ export class AbsencesViewModel {
   showFullDiff = false;
   /** On a long absence, cover session by session instead of creating a period. */
   coverBySession = false;
+  /** Recommendation of the AI assistant on the covers (the reason is never sent). */
+  advice: SubstituteAdvice | null = null;
 
   constructor(private readonly api: ApiClient) {
     makeAutoObservable<AbsencesViewModel, "api">(this, { api: false }, { autoBind: true });
@@ -119,6 +123,7 @@ export class AbsencesViewModel {
     if (id === this.selectedId && this.detail) return;
     this.substituteName = "";
     this.coverBySession = false;
+    this.advice = null;
     await this.run("select", () => this.fetchDetail(id));
   }
 
@@ -202,6 +207,22 @@ export class AbsencesViewModel {
       ok = true;
     });
     return ok;
+  }
+
+  async askAdvice(lang: Lang = "fr"): Promise<void> {
+    const id = this.selectedId;
+    if (id == null) return;
+    await this.run("advice", async () => {
+      const advice = unwrap(
+        await this.api.POST("/api/absences/{id}/advice", { params: { path: { id }, query: { lang } } }),
+      );
+      runInAction(() => (this.advice = advice));
+    });
+  }
+
+  /** Draft messages of the recommendation, with the substitute's name. */
+  get notifications(): { teacher: string; message: string }[] {
+    return (this.advice?.notifications ?? []).map((n) => ({ teacher: this.teacherName(n.teacher), message: n.message }));
   }
 
   toggleFullDiff(): void {

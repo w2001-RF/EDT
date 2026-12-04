@@ -5,7 +5,7 @@
   "type": "module",
   "main": "src/index.ts",
   "scripts": {
-    "generate": "cargo run -q -p edt-api -- openapi > openapi.json && openapi-typescript openapi.json -o src/schema.d.ts",
+    "generate": "cargo run -q -p edt-api -- openapi > openapi.json && openapi-typescript openapi.json -o src/schema.d.ts && uv run --project ../../python/ai-service python ../../python/generate_contract.py",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

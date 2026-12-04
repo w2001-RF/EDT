@@ -193,3 +193,16 @@ td.ok { color: var(--good); }
 @media (max-width: 960px) {
   .absences-layout, .split.wide-side { grid-template-columns: 1fr; }
 }
+
+/* Assistant IA (phase 3) */
+.assistant-form { display: grid; gap: 6px; margin: 8px 0; }
+.assistant-form textarea { font: inherit; padding: 8px; border: 1px solid #cfd6e4; border-radius: 8px; resize: vertical; }
+.assistant-form .btn { justify-self: start; }
+.assistant-block { border-top: 1px solid #e6eaf2; padding-top: 10px; margin-top: 10px; }
+.assistant-block p { margin: 6px 0; }
+.proposal-text { font-weight: 600; }
+.proposal-code { display: block; font-size: 12px; background: #f3f5fa; padding: 6px 8px; border-radius: 6px; overflow-wrap: anywhere; }
+.suggestions { margin: 6px 0; padding-inline-start: 18px; }
+.notifications { list-style: none; padding: 0; display: grid; gap: 8px; }
+.notifications li { border: 1px solid #e6eaf2; border-radius: 8px; padding: 8px 10px; }
+.notifications p { margin: 4px 0; white-space: pre-wrap; }

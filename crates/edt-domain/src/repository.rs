@@ -2,11 +2,11 @@
 //! the application layer only sees these interfaces.
 
 use crate::absence::{Absence, AbsenceStatus, CoverAssignment, NewAbsence};
-use crate::constraint::RecordedConstraint;
+use crate::constraint::{RecordedConstraint, StoredConstraint};
 use crate::entities::{Lesson, Room, SchoolClass, Subject, Teacher};
-use crate::ids::{AbsenceId, ClassId, TeacherId, VersionId};
+use crate::ids::{AbsenceId, ClassId, ConstraintId, TeacherId, VersionId};
 use crate::timetable::{
-    NewVersion, Placement, Timetable, TimetableVersion, VersionInfo, VersionStatus,
+    NewVersion, Placement, SchoolData, Timetable, TimetableVersion, VersionInfo, VersionStatus,
 };
 use std::future::Future;
 
@@ -53,11 +53,23 @@ pub trait LessonRepository: Send + Sync {
 }
 
 pub trait ConstraintRepository: Send + Sync {
-    fn all_constraints(&self) -> impl Future<Output = RepoResult<Vec<RecordedConstraint>>> + Send;
+    /// In insertion order: an index in this list is an index in
+    /// `Instance::constraints` (used by infeasibility cores).
+    fn all_constraints(&self) -> impl Future<Output = RepoResult<Vec<StoredConstraint>>> + Send;
     fn add_constraint(
         &self,
         constraint: &RecordedConstraint,
-    ) -> impl Future<Output = RepoResult<()>> + Send;
+    ) -> impl Future<Output = RepoResult<ConstraintId>> + Send;
+    fn delete_constraint(&self, id: ConstraintId) -> impl Future<Output = RepoResult<()>> + Send;
+}
+
+/// Replacing the whole school at once (spreadsheet import).
+pub trait SchoolDataRepository: Send + Sync {
+    /// In one transaction: removes timetable versions, absences, covers,
+    /// lessons, constraints, teachers, rooms, classes and subjects, then
+    /// writes `data`. The calendar is kept.
+    fn replace_school_data(&self, data: &SchoolData)
+    -> impl Future<Output = RepoResult<()>> + Send;
 }
 
 pub trait TimetableRepository: Send + Sync {

@@ -2,8 +2,10 @@
 //! calendar. Knows the domain traits only, never a concrete database.
 
 pub mod annual;
+pub mod assistant;
 pub mod demo;
 pub mod fet;
+pub mod school;
 pub mod use_cases;
 
 use edt_calendar::CalendarRepository;
@@ -20,6 +22,7 @@ pub trait SchoolStore:
     + TimetableRepository
     + AbsenceRepository
     + CalendarRepository
+    + SchoolDataRepository
 {
 }
 
@@ -33,6 +36,7 @@ impl<T> SchoolStore for T where
         + TimetableRepository
         + AbsenceRepository
         + CalendarRepository
+        + SchoolDataRepository
 {
 }
 
@@ -48,6 +52,12 @@ pub enum AppError {
     Conflict(String),
     #[error("bad request: {0}")]
     BadRequest(String),
+    /// A dependency (the AI service) is not configured or not reachable.
+    #[error("unavailable: {0}")]
+    Unavailable(String),
+    /// A dependency answered something unusable.
+    #[error("upstream error: {0}")]
+    Upstream(String),
     #[error("internal error: {0}")]
     Internal(String),
 }

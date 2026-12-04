@@ -9,6 +9,12 @@ use std::sync::Arc;
 use tower::ServiceExt;
 
 async fn app() -> axum::Router {
+    app_with(None).await
+}
+
+async fn app_with(
+    assistant: Option<Arc<dyn edt_application::assistant::AssistantClient>>,
+) -> axum::Router {
     let store = SqlStore::connect("sqlite::memory:").await.unwrap();
     store.migrate().await.unwrap();
     edt_application::demo::seed(&store).await.unwrap();
@@ -16,8 +22,49 @@ async fn app() -> axum::Router {
         store,
         backend: Arc::new(GreedyBackend),
         cache: edt_cache::Cache::memory(std::time::Duration::from_secs(60)),
+        assistant,
     };
     router(state, None)
+}
+
+/// A stand-in for `python/ai-service`, listening on a random port.
+async fn fake_ai_service() -> String {
+    use axum::extract::Path;
+    use axum::routing::post;
+    let app = axum::Router::new().route(
+        "/v1/{tool}",
+        post(
+            |Path(tool): Path<String>, axum::Json(payload): axum::Json<Value>| async move {
+                match tool.as_str() {
+                    "propose-constraint" => {
+                        assert!(payload["catalog"]["teachers"].is_array());
+                        (
+                            StatusCode::OK,
+                            axum::Json(json!({
+                                "constraint": {
+                                    "type": "TeacherUnavailable", "teacher": 8, "day": "WED",
+                                    "half_day": "afternoon", "strength": { "kind": "hard" }
+                                },
+                                "explanation": "compris"
+                            })),
+                        )
+                    }
+                    "explain-conflict" => (
+                        StatusCode::OK,
+                        axum::Json(json!({ "text": "pas de solution", "suggestions": [] })),
+                    ),
+                    _ => (
+                        StatusCode::SERVICE_UNAVAILABLE,
+                        axum::Json(json!({ "detail": "LLM indisponible" })),
+                    ),
+                }
+            },
+        ),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    format!("http://{addr}")
 }
 
 async fn raw(
@@ -209,6 +256,19 @@ async fn openapi_document_lists_every_route() {
         "AbsenceDetail",
         "VolumeLine",
         "TimetableDiff",
+        "StoredConstraint",
+        "SchoolData",
+        "WhatIfResult",
+        "ConstraintProposal",
+        // Contract of the AI service.
+        "ConstraintQuestion",
+        "ConstraintDraft",
+        "ConflictFacts",
+        "CoverFacts",
+        "WhatIfFacts",
+        "WhatIfSummary",
+        "Explanation",
+        "SubstituteAdvice",
     ] {
         assert!(
             doc["components"]["schemas"].get(schema).is_some(),
@@ -373,4 +433,126 @@ async fn absences_covers_periods_and_cached_volumes() {
     assert_eq!(day(&cal, "2027-03-10")["kind"], "public_holiday");
     let (_, cached) = call(&app, "GET", "/api/calendar", None).await;
     assert_eq!(day(&cached, "2027-03-10")["kind"], "public_holiday");
+}
+
+#[tokio::test]
+async fn constraints_import_and_what_if() {
+    let app = app().await;
+    let (s, list) = call(&app, "GET", "/api/constraints", None).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(list.as_array().unwrap().len(), 1);
+
+    let constraint = json!({
+        "spec": { "type": "SubjectInMorning", "subject": 1, "strength": { "kind": "soft", "weight": 5 } },
+        "source_text": "Les maths le matin",
+        "from_ai": true
+    });
+    let (s, stored) = call(&app, "POST", "/api/constraints", Some(constraint)).await;
+    assert_eq!(s, StatusCode::OK, "{stored}");
+    let id = stored["id"].as_u64().unwrap();
+    let (s, bad) = call(
+        &app,
+        "POST",
+        "/api/constraints",
+        Some(json!({ "spec": { "type": "SubjectInMorning", "subject": 99,
+                               "strength": { "kind": "hard" } }, "from_ai": false })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "{bad}");
+    let (s, _) = call(&app, "DELETE", &format!("/api/constraints/{id}"), None).await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    let (s, _) = call(&app, "DELETE", &format!("/api/constraints/{id}"), None).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+
+    let (s, _) = call(&app, "POST", "/api/timetables/generate", None).await;
+    assert_eq!(s, StatusCode::OK);
+    let (s, r) = call(
+        &app,
+        "POST",
+        "/api/what-if",
+        Some(
+            json!({ "add": [{ "type": "TeacherUnavailable", "teacher": 1, "day": "TUE",
+                               "half_day": null, "strength": { "kind": "hard" } }] }),
+        ),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{r}");
+    assert_eq!(r["feasible"], true);
+    assert!(r["diff"]["moved"].is_u64());
+
+    // Import: inconsistent data is refused, the instance replaced otherwise.
+    let (_, instance) = call(&app, "GET", "/api/instance", None).await;
+    let mut data = json!({
+        "teachers": instance["teachers"], "rooms": instance["rooms"],
+        "classes": instance["classes"], "subjects": instance["subjects"],
+        "lessons": instance["lessons"]
+    });
+    data["lessons"][0]["teacher"] = json!(99);
+    let (s, e) = call(&app, "POST", "/api/instance/import", Some(data.clone())).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    assert!(e["error"].as_str().unwrap().contains("enseignant inconnu"));
+    data["lessons"][0]["teacher"] = instance["lessons"][0]["teacher"].clone();
+    let (s, report) = call(&app, "POST", "/api/instance/import", Some(data)).await;
+    assert_eq!(s, StatusCode::OK, "{report}");
+    assert_eq!(report["versions_removed"], 1);
+    assert_eq!(report["constraints"], 0);
+    let (_, list) = call(&app, "GET", "/api/constraints", None).await;
+    assert_eq!(list.as_array().unwrap().len(), 0);
+}
+
+#[tokio::test]
+async fn assistant_routes_forward_to_the_ai_service() {
+    // Not configured: 503 with a clear message.
+    let app = app().await;
+    let (_, health) = call(&app, "GET", "/health", None).await;
+    assert_eq!(health["assistant"], false);
+    let (s, e) = call(
+        &app,
+        "POST",
+        "/api/assistant/propose-constraint",
+        Some(json!({ "text": "Mme Benani pas le mercredi après-midi" })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::SERVICE_UNAVAILABLE);
+    assert!(e["error"].as_str().unwrap().contains("non configuré"));
+
+    let url = fake_ai_service().await;
+    let client =
+        edt_api::assistant::HttpAssistant::new(&url, std::time::Duration::from_secs(5)).unwrap();
+    let app = app_with(Some(Arc::new(client))).await;
+    let (_, health) = call(&app, "GET", "/health", None).await;
+    assert_eq!(health["assistant"], true);
+
+    let (s, p) = call(
+        &app,
+        "POST",
+        "/api/assistant/propose-constraint",
+        Some(json!({ "text": "Mme Benani pas le mercredi après-midi", "lang": "fr" })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{p}");
+    assert_eq!(
+        p["description"],
+        "Mme Benani n'enseigne pas le mercredi après-midi (obligatoire)"
+    );
+    assert_eq!(p["problems"], json!([]));
+
+    let (s, e) = call(
+        &app,
+        "POST",
+        "/api/assistant/explain-conflict",
+        Some(json!({ "conflict": { "reason": "x", "lessons": [1], "constraints": [] } })),
+    )
+    .await;
+    assert_eq!(
+        (s, e["text"].as_str()),
+        (StatusCode::OK, Some("pas de solution"))
+    );
+
+    // The service's own 503 is passed on.
+    let (s, _) = call(&app, "POST", "/api/timetables/generate", None).await;
+    assert_eq!(s, StatusCode::OK);
+    let (s, e) = call(&app, "POST", "/api/absences/1/advice?lang=fr", None).await;
+    assert_eq!(s, StatusCode::SERVICE_UNAVAILABLE, "{e}");
+    assert!(e["error"].as_str().unwrap().contains("LLM indisponible"));
 }

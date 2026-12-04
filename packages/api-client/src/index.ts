@@ -46,6 +46,22 @@ export type TimetableDiff = Schemas["TimetableDiff"];
 export type PlacementChange = Schemas["PlacementChange"];
 export type SessionAt = Schemas["SessionAt"];
 export type ApiErrorBody = Schemas["ApiErrorBody"];
+export type Lang = Schemas["Lang"];
+export type Strength = Schemas["Strength"];
+export type HalfDay = Schemas["HalfDay"];
+export type RecordedConstraint = Schemas["RecordedConstraint"];
+export type StoredConstraint = Schemas["StoredConstraint"];
+export type SchoolData = Schemas["SchoolData"];
+export type ImportReport = Schemas["ImportReport"];
+export type Conflict = Schemas["Conflict"];
+export type WhatIfRequest = Schemas["WhatIfRequest"];
+export type WhatIfResult = Schemas["WhatIfResult"];
+export type WhatIfAdvice = Schemas["WhatIfAdvice"];
+export type ConstraintProposal = Schemas["ConstraintProposal"];
+export type Explanation = Schemas["Explanation"];
+export type SubstituteAdvice = Schemas["SubstituteAdvice"];
+export type Notification = Schemas["Notification"];
+export type Health = Schemas["Health"];
 
 export type ApiClient = ReturnType<typeof createApiClient>;
 

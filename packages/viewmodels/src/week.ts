@@ -4,6 +4,7 @@ import {
   ApiError,
   unwrap,
   type ApiClient,
+  type Conflict,
   type Instance,
   type Lesson,
   type Placement,
@@ -73,6 +74,8 @@ export class WeekViewModel {
   error: string | null = null;
   notice: string | null = null;
   lang: Lang = "fr";
+  /** Why the last generation failed (lessons and constraints), for the assistant. */
+  conflict: Conflict | null = null;
 
   constructor(
     private readonly api: ApiClient,
@@ -287,6 +290,7 @@ export class WeekViewModel {
       const view = unwrap(await this.api.GET("/api/timetables/latest"));
       runInAction(() => {
         this.view = view;
+        this.conflict = null;
         this.selectedLesson = null;
         this.moving = false;
         this.notice =
@@ -295,6 +299,7 @@ export class WeekViewModel {
           (report.stats.optimal ? " (optimale)." : ".");
       });
     } catch (e) {
+      runInAction(() => (this.conflict = conflictOf(e)));
       this.fail(e);
     } finally {
       runInAction(() => (this.busy = null));
@@ -365,4 +370,12 @@ export class WeekViewModel {
       this.error = e instanceof ApiError ? e.message : e instanceof Error ? e.message : String(e);
     });
   }
+}
+
+/** The infeasibility detail of a 422 from the solver, if that is what `e` is. */
+export function conflictOf(e: unknown): Conflict | null {
+  if (!(e instanceof ApiError) || e.status !== 422) return null;
+  const d = e.body?.detail as { kind?: string; reason?: string; lessons?: number[]; constraints?: number[] } | null;
+  if (d?.kind !== "infeasible") return null;
+  return { reason: d.reason ?? "", lessons: d.lessons ?? [], constraints: d.constraints ?? [] };
 }

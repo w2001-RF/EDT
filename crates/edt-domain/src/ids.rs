@@ -27,4 +27,5 @@ id_type! {
     LessonId => "lesson",
     VersionId => "version",
     AbsenceId => "absence",
+    ConstraintId => "constraint",
 }

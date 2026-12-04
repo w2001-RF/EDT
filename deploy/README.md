@@ -30,7 +30,7 @@ docker compose -f docker-compose.yml -f docker-compose.mysql.yml run --rm api se
 
 Vérification manuelle :
 
-1. `curl http://localhost:8080/health` → `{"status":"ok","solver":"cpsat","cache":"memory"}`
+1. `curl http://localhost:8080/health` → `{"status":"ok","solver":"cpsat","cache":"memory","assistant":false}`
    (`"greedy"` signifie que le solveur CP-SAT n'a pas été trouvé dans l'image ;
    `"redis"` avec le profil `cache`) ;
 2. ouvrir http://localhost:8080, écran « Semaine type », bouton « Générer » :
@@ -43,8 +43,24 @@ Vérification manuelle :
    le diff, « Valider la version » ; le volume d'arabe ne perd plus d'heures ;
 6. écran « Versions » : liste et diff de chaque version.
 
+7. écran « Contraintes » : « Et sans ? » sur une contrainte, puis « Fermer ».
+
+Assistant IA (profil `ai`, image `python/ai-service/Dockerfile`) :
+
+```sh
+ANTHROPIC_API_KEY=... EDT_AI_SERVICE_URL=http://ai-service:8090   docker compose --profile ai up -d --build
+```
+
+La clé reste dans l'environnement (jamais dans l'image). `/health` indique
+alors `"assistant":true` ; dans « Semaine type », écrire « Mme Benani ne peut
+pas enseigner le mercredi après-midi », « Proposer », puis « Confirmer » ou
+« Rejeter ». Le service IA ne lit pas la base : seule l'API l'appelle, il n'a
+pas besoin d'être exposé. `EDT_AI_MODEL` change le modèle (défaut
+`claude-opus-5-5`).
+
 Variables utiles : `EDT_DB_PASSWORD`, `EDT_PORT` (défaut 8080), `EDT_LOG`,
-`EDT_DATABASE_URL` (base externe), `EDT_CACHE`.
+`EDT_DATABASE_URL` (base externe), `EDT_CACHE`, `EDT_AI_SERVICE_URL`,
+`ANTHROPIC_API_KEY`.
 
 Mise à jour d'une base existante : la migration `m0003_annual` (périodes,
 absences, remplacements, calendrier stocké) s'applique au démarrage
@@ -68,6 +84,11 @@ sudo systemctl enable --now edt-api
 
 Windows : `cargo build --release -p edt-api`, puis enregistrer
 `edt-api.exe serve` comme service (par ex. avec `nssm` ou `sc.exe`).
+
+Assistant IA sans Docker : `cd python/ai-service && uv sync --no-dev`, puis
+lancer `uv run ai-service` comme service (`EDT_AI_BIND`, défaut
+`127.0.0.1:8090`, avec `ANTHROPIC_API_KEY` dans son environnement) et
+renseigner `ai_service_url` dans `edt.toml`.
 
 Petite école : `database_url = "sqlite://edt.sqlite?mode=rwc"`, aucun serveur de
 base à installer.

@@ -86,8 +86,20 @@ async fn scenario(store: SqlStore) {
         source_text: Some("M. Alami ne travaille pas le mercredi après-midi".into()),
         from_ai: true,
     };
-    store.add_constraint(&c).await.unwrap();
-    assert_eq!(store.all_constraints().await.unwrap(), vec![c]);
+    let cid = store.add_constraint(&c).await.unwrap();
+    let extra = store.add_constraint(&c).await.unwrap();
+    store.delete_constraint(extra).await.unwrap();
+    assert!(matches!(
+        store.delete_constraint(extra).await,
+        Err(RepositoryError::NotFound(_))
+    ));
+    assert_eq!(
+        store.all_constraints().await.unwrap(),
+        vec![StoredConstraint {
+            id: cid,
+            constraint: c.clone()
+        }]
+    );
 
     assert!(store.latest_version().await.unwrap().is_none());
     let tt = Timetable {
@@ -304,6 +316,58 @@ async fn scenario(store: SqlStore) {
     cal.add_exceptional_day("Journée pédagogique", date(10, 5));
     assert!(cal.confirm_holiday("Aïd Al-Fitr", 1));
     store.save_calendar(&cal).await.unwrap();
+    assert_eq!(store.calendar().await.unwrap(), Some(cal.clone()));
+
+    // A spreadsheet import replaces the school, versions and absences
+    // included; the calendar stays.
+    let data = SchoolData {
+        teachers: vec![Teacher {
+            id: TeacherId(40),
+            name: "Mme Naciri".into(),
+            subjects: vec![SubjectId(30)],
+            max_weekly_hours: 20,
+        }],
+        rooms: vec![Room {
+            id: RoomId(50),
+            name: "Salle 201".into(),
+            kind: RoomKind::Classroom,
+            capacity: 30,
+        }],
+        classes: vec![SchoolClass {
+            id: ClassId(60),
+            code: "CE1".into(),
+            size: 25,
+        }],
+        subjects: vec![Subject {
+            id: SubjectId(30),
+            name: "Lecture".into(),
+            room_kind: RoomKind::Classroom,
+        }],
+        lessons: vec![Lesson {
+            id: LessonId(70),
+            class: ClassId(60),
+            subject: SubjectId(30),
+            teacher: TeacherId(40),
+            duration: 1,
+        }],
+        constraints: vec![c.clone()],
+    };
+    store.replace_school_data(&data).await.unwrap();
+    assert_eq!(store.all_teachers().await.unwrap(), data.teachers);
+    assert_eq!(store.all_rooms().await.unwrap(), data.rooms);
+    assert_eq!(store.all_classes().await.unwrap(), data.classes);
+    assert_eq!(store.all_subjects().await.unwrap(), data.subjects);
+    assert_eq!(store.all_lessons().await.unwrap(), data.lessons);
+    let kept: Vec<_> = store
+        .all_constraints()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|s| s.constraint)
+        .collect();
+    assert_eq!(kept, vec![c]);
+    assert!(store.list_versions().await.unwrap().is_empty());
+    assert!(store.all_absences().await.unwrap().is_empty());
     assert_eq!(store.calendar().await.unwrap(), Some(cal));
 }
 

@@ -4,7 +4,9 @@ import {
   type AbsenceDetail,
   type AbsenceSummary,
   type CalendarView,
+  type ConstraintSpec,
   type Cover,
+  type StoredConstraint,
   type Instance,
   type Placement,
   type VersionView,
@@ -128,6 +130,43 @@ export class FakeServer {
   covers = new Map<string, Cover>();
   periodValidated = false;
 
+  // ---- phase 3
+  constraints: StoredConstraint[] = [];
+  /** `ai-service` configured; false answers 503 on /api/assistant/*. */
+  assistant = true;
+  /** Generation fails with this conflict when set. */
+  infeasible: { reason: string; lessons: number[]; constraints: number[] } | null = null;
+  /** Bodies posted to the assistant, to check what is sent. */
+  assistantBodies: unknown[] = [];
+
+  /** What the fake "AI" understands: Amrani on Wednesday afternoon, or nothing. */
+  static proposal(text: string) {
+    if (/amrani/i.test(text)) {
+      const constraint: ConstraintSpec = {
+        type: "TeacherUnavailable",
+        teacher: 2,
+        day: "WED",
+        half_day: "afternoon",
+        strength: { kind: "hard" },
+      };
+      return {
+        constraint,
+        explanation: "M. Amrani ne peut pas enseigner le mercredi après-midi.",
+        description: "M. Amrani n'enseigne pas le mercredi après-midi (obligatoire)",
+        problems: [],
+      };
+    }
+    if (/inconnu/i.test(text)) {
+      return {
+        constraint: { type: "TeacherMaxGaps", teacher: 42, max_per_week: 2, strength: { kind: "soft", weight: 5 } },
+        explanation: "Compris.",
+        description: null,
+        problems: ["enseignant inconnu teacher#42"],
+      };
+    }
+    return { constraint: null, explanation: "Quel jour ? Précisez la demi-journée.", description: null, problems: [] };
+  }
+
   private detail(id: number): AbsenceDetail {
     const summary = { ...this.absences.find((a) => a.id === id)! };
     if (summary.status === "period_created") {
@@ -194,6 +233,8 @@ export class FakeServer {
     if (key === "GET /api/timetables/latest")
       return this.view ? json(this.view) : json({ error: "no timetable version yet" }, 404);
     if (key === "POST /api/timetables/generate") {
+      if (this.infeasible)
+        return json({ error: `infeasible: ${this.infeasible.reason}`, detail: { kind: "infeasible", ...this.infeasible } }, 422);
       this.view = this.generate();
       return json({
         version: 1,
@@ -280,6 +321,40 @@ export class FakeServer {
         ],
       });
     }
+    if (url.pathname.startsWith("/api/assistant/") || /^\/api\/absences\/\d+\/advice$/.test(url.pathname)) {
+      if (!this.assistant) return json({ error: "assistant IA non configuré (ai_service_url)" }, 503);
+      const body = await req.json().catch(() => null);
+      this.assistantBodies.push(body);
+      if (key === "POST /api/assistant/propose-constraint") return json(FakeServer.proposal((body as { text: string }).text));
+      if (key === "POST /api/assistant/explain-conflict")
+        return json({
+          text: "Le labo de physique n'a que 30 heures libres pour 34 heures demandées.",
+          suggestions: ["Dédoubler un groupe de 2AC", "Ajouter un créneau de labo le samedi matin"],
+        });
+      if (key === "POST /api/assistant/what-if")
+        return json({ summary: "Faisable : une séance de M. Amrani passe au jeudi.", result: this.whatIf() });
+      if (url.pathname.endsWith("/advice"))
+        return json({
+          summary: "Confier les deux séances à M. Amrani, le moins chargé cette semaine.",
+          notifications: [{ teacher: 2, message: "Bonjour, pourriez-vous assurer la séance de lundi 8 h en 1AC-A ?" }],
+        });
+    }
+    if (key === "POST /api/what-if") return json(this.whatIf());
+    if (key === "GET /api/constraints") return json(this.constraints);
+    if (key === "POST /api/constraints") {
+      const body = (await req.json()) as Omit<StoredConstraint, "id">;
+      const stored = { id: this.constraints.length + 1, ...body };
+      this.constraints.push(stored);
+      return json(stored);
+    }
+    const constraint = url.pathname.match(/^\/api\/constraints\/(\d+)$/);
+    if (req.method === "DELETE" && constraint) {
+      const before = this.constraints.length;
+      this.constraints = this.constraints.filter((c) => c.id !== Number(constraint[1]));
+      return before === this.constraints.length
+        ? json({ error: "not found: constraint" }, 404)
+        : new Response(null, { status: 204 });
+    }
     if (key === "GET /api/absences") return json(this.absences.map((a) => this.detail(a.id).summary));
     if (key === "POST /api/absences") {
       const body = (await req.json()) as { teacher: number; first: string; last: string; reason: string | null };
@@ -355,6 +430,17 @@ export class FakeServer {
     }
     return json({ error: `unhandled ${key}` }, 500);
   };
+
+  private whatIf() {
+    return {
+      feasible: true,
+      constraints: [],
+      stats: { backend: "cpsat", elapsed_ms: 900, soft_penalty: 0, optimal: true },
+      diff: { moved: 1, teacher_changed: 0, added: 0, removed: 0, unchanged: 2, changes: [] },
+      timetable: { placements: [] },
+      conflict: null,
+    };
+  }
 
   client() {
     return createApiClient("http://edt.test", this.fetch);

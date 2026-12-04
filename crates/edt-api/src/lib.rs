@@ -2,13 +2,14 @@
 //! result. No business rule lives here. The OpenAPI document (`ApiDoc`) is
 //! the source of the TypeScript types used by the web and mobile apps.
 
+pub mod assistant;
 pub mod config;
 
 use axum::extract::{Path, Query, Request, State};
 use axum::http::{Method, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, patch, post, put};
+use axum::routing::{delete, get, patch, post, put};
 use axum::{Json, Router};
 use edt_application::AppError;
 use edt_application::annual::{
@@ -38,6 +39,8 @@ pub struct AppState {
     pub backend: Arc<dyn TimetableBackend>,
     /// Cache-aside for the heavy reads; cleared after every write.
     pub cache: Cache,
+    /// The AI service, when configured (`ai_service_url`).
+    pub assistant: Option<Arc<dyn edt_application::assistant::AssistantClient>>,
 }
 
 #[derive(OpenApi)]
@@ -64,9 +67,28 @@ pub struct AppState {
         absence,
         assign_cover,
         auto_cover,
-        plan_period
+        plan_period,
+        assistant::list_constraints,
+        assistant::add_constraint,
+        assistant::delete_constraint,
+        assistant::import_school,
+        assistant::what_if,
+        assistant::propose_constraint,
+        assistant::explain_conflict,
+        assistant::what_if_advice,
+        assistant::substitute_advice
     ),
-    components(schemas(ApiErrorBody))
+    components(schemas(
+        ApiErrorBody,
+        // Contract of the Python AI service (payloads it receives and
+        // answers it returns); its Pydantic models are generated from here.
+        edt_application::assistant::ConstraintQuestion,
+        edt_application::assistant::ConstraintDraft,
+        edt_application::assistant::ConflictFacts,
+        edt_application::assistant::CoverFacts,
+        edt_application::assistant::WhatIfFacts,
+        edt_application::assistant::WhatIfSummary
+    ))
 )]
 pub struct ApiDoc;
 
@@ -95,6 +117,23 @@ pub fn router(state: AppState, web_dir: Option<PathBuf>) -> Router {
         .route("/absences/{id}/covers", put(assign_cover))
         .route("/absences/{id}/auto-cover", post(auto_cover))
         .route("/absences/{id}/period", post(plan_period))
+        .route("/absences/{id}/advice", post(assistant::substitute_advice))
+        .route(
+            "/constraints",
+            get(assistant::list_constraints).post(assistant::add_constraint),
+        )
+        .route("/constraints/{id}", delete(assistant::delete_constraint))
+        .route("/instance/import", post(assistant::import_school))
+        .route("/what-if", post(assistant::what_if))
+        .route(
+            "/assistant/propose-constraint",
+            post(assistant::propose_constraint),
+        )
+        .route(
+            "/assistant/explain-conflict",
+            post(assistant::explain_conflict),
+        )
+        .route("/assistant/what-if", post(assistant::what_if_advice))
         .layer(middleware::from_fn_with_state(
             state.clone(),
             invalidate_cache_on_write,
@@ -150,7 +189,10 @@ impl IntoResponse for ApiError {
                 StatusCode::UNPROCESSABLE_ENTITY
             }
             AppError::Solve(SolveError::Timeout) => StatusCode::GATEWAY_TIMEOUT,
-            AppError::Solve(SolveError::Unavailable { .. }) => StatusCode::SERVICE_UNAVAILABLE,
+            AppError::Solve(SolveError::Unavailable { .. }) | AppError::Unavailable(_) => {
+                StatusCode::SERVICE_UNAVAILABLE
+            }
+            AppError::Upstream(_) => StatusCode::BAD_GATEWAY,
             _ => StatusCode::INTERNAL_SERVER_ERROR,
         };
         if status.is_server_error() {
@@ -171,7 +213,7 @@ impl IntoResponse for ApiError {
     }
 }
 
-type ApiResult<T> = Result<Json<T>, ApiError>;
+pub(crate) type ApiResult<T> = Result<Json<T>, ApiError>;
 
 /// Every successful write clears the cache: cached reads (calendar, annual
 /// volumes, absences) depend on almost everything.
@@ -194,6 +236,8 @@ struct Health {
     solver: String,
     /// `memory`, `redis` or `disabled`.
     cache: String,
+    /// The AI assistant is configured.
+    assistant: bool,
 }
 
 #[utoipa::path(get, path = "/health", responses((status = 200, body = Health)))]
@@ -202,6 +246,7 @@ async fn health(State(s): State<AppState>) -> Json<Health> {
         status: "ok".into(),
         solver: s.backend.name().into(),
         cache: s.cache.kind().into(),
+        assistant: s.assistant.is_some(),
     })
 }
 

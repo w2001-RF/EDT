@@ -1,6 +1,4 @@
-const PHASE: Record<string, string> = {
-  constraints: "phase 3 (saisie en langage naturel avec l'assistant IA)",
-};
+const PHASE: Record<string, string> = {};
 
 export function PlaceholderPage({ title, route }: { title: string; route: string }) {
   return (

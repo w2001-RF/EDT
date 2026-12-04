@@ -5,3 +5,4 @@ export * from "./shell";
 export * from "./absences";
 export * from "./versions";
 export * from "./diff";
+export * from "./assistant";

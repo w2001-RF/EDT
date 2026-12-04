@@ -65,14 +65,17 @@ async fn run(command: &str, config: Config) -> Result<(), Box<dyn std::error::Er
                 store,
                 backend: config.backend(),
                 cache: config.cache().await,
+                assistant: config.assistant(),
             };
             let state_solver = state.backend.name();
             let state_cache = state.cache.kind();
+            let state_assistant = state.assistant.is_some();
             let app = router(state, config.web_dir.clone());
             let listener = tokio::net::TcpListener::bind(&config.bind).await?;
             tracing::info!(
                 solver = state_solver,
                 cache = state_cache,
+                assistant = state_assistant,
                 "listening on http://{}",
                 listener.local_addr()?
             );

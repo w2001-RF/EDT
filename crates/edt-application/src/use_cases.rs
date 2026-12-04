@@ -24,7 +24,7 @@ pub async fn load_instance<S: SchoolStore>(store: &S) -> AppResult<Instance> {
             .all_constraints()
             .await?
             .into_iter()
-            .map(|c| c.spec)
+            .map(|c| c.constraint.spec)
             .collect(),
     })
 }

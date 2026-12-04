@@ -39,6 +39,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/absences/{id}/advice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Recommendation on the covers of a short absence, with draft
+         *     notifications. The reason of the absence is never sent to the AI.
+         */
+        post: operations["substitute_advice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/absences/{id}/auto-cover": {
         parameters: {
             query?: never;
@@ -87,6 +107,57 @@ export interface paths {
          *     re-solved with minimal changes. Review the diff, then validate it.
          */
         post: operations["plan_period"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assistant/explain-conflict": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Why the solver found no timetable, in plain words. */
+        post: operations["explain_conflict"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assistant/propose-constraint": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Plain sentence -> typed constraint, shown for confirmation (not recorded). */
+        post: operations["propose_constraint"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assistant/what-if": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Runs a what-if scenario and summarises the differences. */
+        post: operations["what_if_advice"];
         delete?: never;
         options?: never;
         head?: never;
@@ -164,6 +235,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/constraints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The school's constraints, in the order the solver sees them. */
+        get: operations["list_constraints"];
+        put?: never;
+        /**
+         * Records a constraint (typed by hand, or confirmed from the assistant
+         *     with `from_ai` and the original sentence in `source_text`).
+         */
+        post: operations["add_constraint"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/constraints/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["delete_constraint"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/instance": {
         parameters: {
             query?: never;
@@ -192,6 +300,27 @@ export interface paths {
         get: operations["export_fet"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/instance/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replaces the school's data (teachers, rooms, classes, subjects, lessons,
+         *     constraints) with an import from `data-pipelines`. Timetable versions
+         *     and absences are deleted; the calendar is kept.
+         */
+        post: operations["import_school"];
         delete?: never;
         options?: never;
         head?: never;
@@ -333,6 +462,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/what-if": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Solves a modified scenario without saving it, with as few changes as
+         *     possible from the latest base version.
+         */
+        post: operations["what_if"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -414,8 +563,73 @@ export interface components {
             /** @description Lunar holidays still to confirm (labels). */
             provisional: string[];
         };
+        /** @description What the LLM may refer to, with the ids it must use. */
+        Catalog: {
+            classes: components["schemas"]["CatalogEntry"][];
+            subjects: components["schemas"]["CatalogEntry"][];
+            teachers: components["schemas"]["CatalogTeacher"][];
+        };
+        CatalogEntry: {
+            /** Format: int32 */
+            id: number;
+            name: string;
+        };
+        CatalogTeacher: {
+            id: components["schemas"]["TeacherId"];
+            name: string;
+            subjects: string[];
+        };
         /** Format: int32 */
         ClassId: number;
+        /** @description Why a scenario has no timetable. */
+        Conflict: {
+            /** @description Indexes in `WhatIfResult::constraints` of the constraints involved. */
+            constraints: number[];
+            /** @description Lessons that cannot all be placed together. */
+            lessons: components["schemas"]["LessonId"][];
+            reason: string;
+        };
+        /** @description Payload of the `explain-conflict` tool: facts in French, names resolved. */
+        ConflictFacts: {
+            /** @description School constraints involved. */
+            constraints: string[];
+            /** @description Resources those lessons compete for (rooms, teachers' hours). */
+            context: string[];
+            lang: components["schemas"]["Lang"];
+            /**
+             * @description Lessons that cannot all be placed (class, size, subject, teacher,
+             *     length, room kind).
+             */
+            lessons: string[];
+            /** @description The solver's own summary. */
+            reason: string;
+        };
+        /** @description Answer of the `propose-constraint` tool. */
+        ConstraintDraft: {
+            constraint?: components["schemas"]["ConstraintSpec"] | null;
+            /** @description How the sentence was understood, or why it cannot be expressed. */
+            explanation: string;
+        };
+        /** Format: int32 */
+        ConstraintId: number;
+        /** @description Shown to the user, who confirms or rejects it. */
+        ConstraintProposal: {
+            constraint?: components["schemas"]["ConstraintSpec"] | null;
+            /**
+             * @description The constraint as the engine reads it (written by the engine, not
+             *     the LLM).
+             */
+            description?: string | null;
+            explanation: string;
+            /** @description References that do not exist: the proposal cannot be recorded. */
+            problems: string[];
+        };
+        /** @description Payload of the `propose-constraint` tool. */
+        ConstraintQuestion: {
+            catalog: components["schemas"]["Catalog"];
+            lang: components["schemas"]["Lang"];
+            text: string;
+        };
         ConstraintSpec: {
             day: components["schemas"]["Weekday"];
             half_day?: components["schemas"]["HalfDay"] | null;
@@ -460,6 +674,19 @@ export interface components {
             date: string;
             lesson: components["schemas"]["LessonId"];
         };
+        /**
+         * @description Payload of the `suggest-substitutes` tool. There is deliberately no
+         *     field for the reason of the absence.
+         */
+        CoverFacts: {
+            absent_teacher: string;
+            /** Format: date */
+            first: string;
+            lang: components["schemas"]["Lang"];
+            /** Format: date */
+            last: string;
+            sessions: components["schemas"]["CoverSessionFacts"][];
+        };
         /** @description A ranked way to cover a session. */
         CoverOption: {
             cover: components["schemas"]["Cover"];
@@ -473,6 +700,27 @@ export interface components {
              */
             week_hours: number;
         };
+        CoverOptionFacts: {
+            label: string;
+            /** Format: int32 */
+            max_weekly_hours: number;
+            qualified: boolean;
+            teacher?: components["schemas"]["TeacherId"] | null;
+            /** Format: int32 */
+            week_hours: number;
+        };
+        CoverSessionFacts: {
+            /** @description Cover already assigned. */
+            assigned?: string | null;
+            /** Format: date */
+            date: string;
+            /** @description Ranked by the engine: the first one is its choice. */
+            options: components["schemas"]["CoverOptionFacts"][];
+            /** @description "1AC-A · Français" */
+            what: string;
+            /** @description "lundi 08:00, 1 h" */
+            when: string;
+        };
         /**
          * @description Classification of a single date, as drawn in the annual timeline.
          * @enum {string}
@@ -482,6 +730,20 @@ export interface components {
             /** Format: date */
             date: string;
             label: string;
+        };
+        ExplainConflictRequest: {
+            conflict: components["schemas"]["Conflict"];
+            lang?: components["schemas"]["Lang"];
+            /**
+             * @description The constraints the conflict's indexes refer to (a what-if
+             *     scenario); the recorded constraints when absent.
+             */
+            scenario?: components["schemas"]["ConstraintSpec"][] | null;
+        };
+        Explanation: {
+            /** @description Changes that would make the week feasible, most promising first. */
+            suggestions: string[];
+            text: string;
         };
         GenerateOptions: {
             /**
@@ -501,6 +763,8 @@ export interface components {
         /** @enum {string} */
         HalfDay: "morning" | "afternoon";
         Health: {
+            /** @description The AI assistant is configured. */
+            assistant: boolean;
             /** @description `memory`, `redis` or `disabled`. */
             cache: string;
             solver: string;
@@ -515,6 +779,18 @@ export interface components {
              */
             shift_days: number;
         };
+        /** @description What an import wrote. */
+        ImportReport: {
+            absences_removed: number;
+            classes: number;
+            constraints: number;
+            lessons: number;
+            rooms: number;
+            subjects: number;
+            teachers: number;
+            /** @description Timetable versions and absences removed with the old data. */
+            versions_removed: number;
+        };
         /** @description Everything a backend needs to build a weekly timetable. */
         Instance: {
             classes: components["schemas"]["SchoolClass"][];
@@ -525,6 +801,11 @@ export interface components {
             subjects: components["schemas"]["Subject"][];
             teachers: components["schemas"]["Teacher"][];
         };
+        /**
+         * @description Language of the assistant's answers.
+         * @enum {string}
+         */
+        Lang: "fr" | "ar";
         /**
          * @description A weekly teaching requirement: one session of `duration` consecutive
          *     hours of `subject` for `class`, taught by `teacher`.
@@ -556,6 +837,10 @@ export interface components {
              *     absence is passed on as an anonymous unavailability.
              */
             reason?: string | null;
+            teacher: components["schemas"]["TeacherId"];
+        };
+        Notification: {
+            message: string;
             teacher: components["schemas"]["TeacherId"];
         };
         /**
@@ -608,6 +893,20 @@ export interface components {
             room?: components["schemas"]["RoomId"] | null;
             start?: components["schemas"]["Slot"] | null;
         };
+        /** @description Sent by the user: a constraint in plain French (or Arabic). */
+        ProposeConstraintRequest: {
+            lang?: components["schemas"]["Lang"];
+            text: string;
+        };
+        /**
+         * @description A constraint as stored: the structured form plus the original sentence
+         *     typed by the user, kept for audit.
+         */
+        RecordedConstraint: {
+            from_ai: boolean;
+            source_text?: string | null;
+            spec: components["schemas"]["ConstraintSpec"];
+        };
         /**
          * @description How the period version was obtained, from least to most disruptive.
          * @enum {string}
@@ -630,6 +929,18 @@ export interface components {
             id: components["schemas"]["ClassId"];
             /** Format: int32 */
             size: number;
+        };
+        /**
+         * @description The school's reference data, as imported from a spreadsheet: it
+         *     replaces teachers, rooms, classes, subjects, lessons and constraints.
+         */
+        SchoolData: {
+            classes: components["schemas"]["SchoolClass"][];
+            constraints?: components["schemas"]["RecordedConstraint"][];
+            lessons: components["schemas"]["Lesson"][];
+            rooms: components["schemas"]["Room"][];
+            subjects: components["schemas"]["Subject"][];
+            teachers: components["schemas"]["Teacher"][];
         };
         /** @description Where, when and by whom a session is taught in one version. */
         SessionAt: {
@@ -688,6 +999,10 @@ export interface components {
              */
             soft_penalty: number;
         };
+        /** @description A recorded constraint with its storage id (to delete it). */
+        StoredConstraint: components["schemas"]["RecordedConstraint"] & {
+            id: components["schemas"]["ConstraintId"];
+        };
         /** @description Hard constraints must hold; soft ones carry a penalty weight. */
         Strength: {
             /** @enum {string} */
@@ -706,6 +1021,12 @@ export interface components {
         };
         /** Format: int32 */
         SubjectId: number;
+        SubstituteAdvice: {
+            /** @description Draft messages to the teachers who would cover (not sent). */
+            notifications: components["schemas"]["Notification"][];
+            /** @description Which options to pick and why. */
+            summary: string;
+        };
         SubstituteChoice: {
             /** @enum {string} */
             kind: "existing";
@@ -915,6 +1236,53 @@ export interface components {
          * @enum {string}
          */
         Weekday: "MON" | "TUE" | "WED" | "THU" | "FRI" | "SAT";
+        WhatIfAdvice: {
+            result: components["schemas"]["WhatIfResult"];
+            summary: string;
+        };
+        /** @description Payload of the `summarize-what-if` tool. */
+        WhatIfFacts: {
+            /** @description Moved sessions, at most 30: "1AC-A · Maths · M. Alami : lundi 08:00 -> mardi 10:00". */
+            changes: string[];
+            conflict?: components["schemas"]["ConflictFacts"] | null;
+            feasible: boolean;
+            lang: components["schemas"]["Lang"];
+            moved: number;
+            /** @description "ajout : …", "retrait : …" */
+            scenario: string[];
+            teacher_changed: number;
+            unchanged: number;
+        };
+        WhatIfQuestion: components["schemas"]["WhatIfRequest"] & {
+            lang?: components["schemas"]["Lang"];
+        };
+        WhatIfRequest: {
+            /** @description Constraints added for the scenario (not recorded). */
+            add?: components["schemas"]["ConstraintSpec"][];
+            /** @description Recorded constraints left out of the scenario. */
+            remove?: components["schemas"]["ConstraintId"][];
+            /**
+             * Format: int64
+             * @description Solver time limit in seconds (default 30).
+             */
+            time_limit_s?: number | null;
+        };
+        /**
+         * @description Result of a scenario, compared with the latest base version. Nothing is
+         *     saved.
+         */
+        WhatIfResult: {
+            conflict?: components["schemas"]["Conflict"] | null;
+            /** @description Constraints of the scenario, in the order the solver saw them. */
+            constraints: components["schemas"]["ConstraintSpec"][];
+            diff?: components["schemas"]["TimetableDiff"] | null;
+            feasible: boolean;
+            stats?: components["schemas"]["SolveStats"] | null;
+            timetable?: components["schemas"]["Timetable"] | null;
+        };
+        WhatIfSummary: {
+            text: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -995,6 +1363,47 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    substitute_advice: {
+        parameters: {
+            query?: {
+                /** @description `fr` (default) or `ar`. */
+                lang?: "fr" | "ar";
+            };
+            header?: never;
+            path: {
+                /** @description Absence id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubstituteAdvice"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1120,6 +1529,109 @@ export interface operations {
             };
         };
     };
+    explain_conflict: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExplainConflictRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Explanation"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    propose_constraint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProposeConstraintRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConstraintProposal"];
+                };
+            };
+            /** @description Unusable answer from the AI service */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Assistant not configured or unreachable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    what_if_advice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WhatIfQuestion"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WhatIfAdvice"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
     calendar: {
         parameters: {
             query?: never;
@@ -1228,6 +1740,84 @@ export interface operations {
             };
         };
     };
+    list_constraints: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoredConstraint"][];
+                };
+            };
+        };
+    };
+    add_constraint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordedConstraint"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoredConstraint"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    delete_constraint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Constraint id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
     instance: {
         parameters: {
             query?: never;
@@ -1262,6 +1852,50 @@ export interface operations {
                 };
                 content: {
                     "application/xml": string;
+                };
+            };
+        };
+    };
+    import_school: {
+        parameters: {
+            query?: {
+                /** @description Also delete validated versions (default false: refused with 409). */
+                replace?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SchoolData"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportReport"];
+                };
+            };
+            /** @description Inconsistent data */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Validated versions exist */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
                 };
             };
         };
@@ -1508,6 +2142,37 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    what_if: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WhatIfRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WhatIfResult"];
+                };
+            };
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

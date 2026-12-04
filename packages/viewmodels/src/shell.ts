@@ -21,7 +21,7 @@ export const NAV: { route: Route; label: string; ready: boolean }[] = [
   { route: "teachers", label: "Enseignants", ready: false },
   { route: "rooms", label: "Salles et terrains", ready: false },
   { route: "classes", label: "Classes et effectifs", ready: false },
-  { route: "constraints", label: "Contraintes", ready: false },
+  { route: "constraints", label: "Contraintes", ready: true },
   { route: "versions", label: "Versions", ready: true },
 ];
 

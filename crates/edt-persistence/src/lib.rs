@@ -9,6 +9,7 @@ mod annual;
 pub mod entities;
 pub mod migration;
 pub mod queries;
+mod school_data;
 mod store;
 
 pub use migration::Migrator;

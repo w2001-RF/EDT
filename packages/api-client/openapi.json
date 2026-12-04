@@ -106,6 +106,71 @@
         }
       }
     },
+    "/api/absences/{id}/advice": {
+      "post": {
+        "tags": [
+          "assistant"
+        ],
+        "summary": "Recommendation on the covers of a short absence, with draft\nnotifications. The reason of the absence is never sent to the AI.",
+        "operationId": "substitute_advice",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Absence id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "lang",
+            "in": "query",
+            "description": "`fr` (default) or `ar`.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Language of the assistant's answers.",
+              "enum": [
+                "fr",
+                "ar"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubstituteAdvice"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/absences/{id}/auto-cover": {
       "post": {
         "tags": [],
@@ -266,6 +331,134 @@
         }
       }
     },
+    "/api/assistant/explain-conflict": {
+      "post": {
+        "tags": [
+          "assistant"
+        ],
+        "summary": "Why the solver found no timetable, in plain words.",
+        "operationId": "explain_conflict",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExplainConflictRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Explanation"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/assistant/propose-constraint": {
+      "post": {
+        "tags": [
+          "assistant"
+        ],
+        "summary": "Plain sentence -> typed constraint, shown for confirmation (not recorded).",
+        "operationId": "propose_constraint",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProposeConstraintRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConstraintProposal"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Unusable answer from the AI service",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Assistant not configured or unreachable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/assistant/what-if": {
+      "post": {
+        "tags": [
+          "assistant"
+        ],
+        "summary": "Runs a what-if scenario and summarises the differences.",
+        "operationId": "what_if_advice",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WhatIfQuestion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WhatIfAdvice"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/calendar": {
       "get": {
         "tags": [],
@@ -385,6 +578,99 @@
         }
       }
     },
+    "/api/constraints": {
+      "get": {
+        "tags": [
+          "assistant"
+        ],
+        "summary": "The school's constraints, in the order the solver sees them.",
+        "operationId": "list_constraints",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StoredConstraint"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "assistant"
+        ],
+        "summary": "Records a constraint (typed by hand, or confirmed from the assistant\nwith `from_ai` and the original sentence in `source_text`).",
+        "operationId": "add_constraint",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordedConstraint"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoredConstraint"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/constraints/{id}": {
+      "delete": {
+        "tags": [
+          "assistant"
+        ],
+        "operationId": "delete_constraint",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Constraint id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/instance": {
       "get": {
         "tags": [],
@@ -414,6 +700,67 @@
               "application/xml": {
                 "schema": {
                   "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/instance/import": {
+      "post": {
+        "tags": [
+          "assistant"
+        ],
+        "summary": "Replaces the school's data (teachers, rooms, classes, subjects, lessons,\nconstraints) with an import from `data-pipelines`. Timetable versions\nand absences are deleted; the calendar is kept.",
+        "operationId": "import_school",
+        "parameters": [
+          {
+            "name": "replace",
+            "in": "query",
+            "description": "Also delete validated versions (default false: refused with 409).",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SchoolData"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Inconsistent data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Validated versions exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
                 }
               }
             }
@@ -767,6 +1114,45 @@
         }
       }
     },
+    "/api/what-if": {
+      "post": {
+        "tags": [
+          "assistant"
+        ],
+        "summary": "Solves a modified scenario without saving it, with as few changes as\npossible from the latest base version.",
+        "operationId": "what_if",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WhatIfRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WhatIfResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "tags": [],
@@ -1024,15 +1410,240 @@
           }
         }
       },
+      "Catalog": {
+        "type": "object",
+        "description": "What the LLM may refer to, with the ids it must use.",
+        "required": [
+          "teachers",
+          "subjects",
+          "classes"
+        ],
+        "properties": {
+          "classes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogEntry"
+            }
+          },
+          "subjects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogEntry"
+            }
+          },
+          "teachers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogTeacher"
+            }
+          }
+        }
+      },
+      "CatalogEntry": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "CatalogTeacher": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "subjects"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/TeacherId"
+          },
+          "name": {
+            "type": "string"
+          },
+          "subjects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "ClassId": {
         "type": "integer",
         "format": "int32",
         "minimum": 0
       },
+      "Conflict": {
+        "type": "object",
+        "description": "Why a scenario has no timetable.",
+        "required": [
+          "reason",
+          "lessons",
+          "constraints"
+        ],
+        "properties": {
+          "constraints": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "description": "Indexes in `WhatIfResult::constraints` of the constraints involved."
+          },
+          "lessons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LessonId"
+            },
+            "description": "Lessons that cannot all be placed together."
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "ConflictFacts": {
+        "type": "object",
+        "description": "Payload of the `explain-conflict` tool: facts in French, names resolved.",
+        "required": [
+          "lang",
+          "reason",
+          "lessons",
+          "constraints",
+          "context"
+        ],
+        "properties": {
+          "constraints": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "School constraints involved."
+          },
+          "context": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Resources those lessons compete for (rooms, teachers' hours)."
+          },
+          "lang": {
+            "$ref": "#/components/schemas/Lang"
+          },
+          "lessons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Lessons that cannot all be placed (class, size, subject, teacher,\nlength, room kind)."
+          },
+          "reason": {
+            "type": "string",
+            "description": "The solver's own summary."
+          }
+        }
+      },
+      "ConstraintDraft": {
+        "type": "object",
+        "description": "Answer of the `propose-constraint` tool.",
+        "required": [
+          "explanation"
+        ],
+        "properties": {
+          "constraint": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ConstraintSpec",
+                "description": "`None` when the sentence cannot be expressed with the DSL."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "explanation": {
+            "type": "string",
+            "description": "How the sentence was understood, or why it cannot be expressed."
+          }
+        }
+      },
+      "ConstraintId": {
+        "type": "integer",
+        "format": "int32",
+        "minimum": 0
+      },
+      "ConstraintProposal": {
+        "type": "object",
+        "description": "Shown to the user, who confirms or rejects it.",
+        "required": [
+          "explanation",
+          "problems"
+        ],
+        "properties": {
+          "constraint": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ConstraintSpec"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The constraint as the engine reads it (written by the engine, not\nthe LLM)."
+          },
+          "explanation": {
+            "type": "string"
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "References that do not exist: the proposal cannot be recorded."
+          }
+        }
+      },
+      "ConstraintQuestion": {
+        "type": "object",
+        "description": "Payload of the `propose-constraint` tool.",
+        "required": [
+          "text",
+          "lang",
+          "catalog"
+        ],
+        "properties": {
+          "catalog": {
+            "$ref": "#/components/schemas/Catalog"
+          },
+          "lang": {
+            "$ref": "#/components/schemas/Lang"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
       "ConstraintSpec": {
         "oneOf": [
           {
             "type": "object",
+            "title": "TeacherUnavailable",
             "description": "The teacher cannot teach on this day (whole day if `half_day` is `None`).",
             "required": [
               "teacher",
@@ -1070,6 +1681,7 @@
           },
           {
             "type": "object",
+            "title": "SubjectInMorning",
             "description": "Sessions of the subject should be scheduled in the morning.",
             "required": [
               "subject",
@@ -1093,6 +1705,7 @@
           },
           {
             "type": "object",
+            "title": "MaxDailyHours",
             "description": "At most `max` hours of the subject per day for the class.",
             "required": [
               "class",
@@ -1126,6 +1739,7 @@
           },
           {
             "type": "object",
+            "title": "TeacherMaxGaps",
             "description": "Limit idle gaps in a teacher's day.",
             "required": [
               "teacher",
@@ -1224,6 +1838,39 @@
           }
         }
       },
+      "CoverFacts": {
+        "type": "object",
+        "description": "Payload of the `suggest-substitutes` tool. There is deliberately no\nfield for the reason of the absence.",
+        "required": [
+          "lang",
+          "absent_teacher",
+          "first",
+          "last",
+          "sessions"
+        ],
+        "properties": {
+          "absent_teacher": {
+            "type": "string"
+          },
+          "first": {
+            "type": "string",
+            "format": "date"
+          },
+          "lang": {
+            "$ref": "#/components/schemas/Lang"
+          },
+          "last": {
+            "type": "string",
+            "format": "date"
+          },
+          "sessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CoverSessionFacts"
+            }
+          }
+        }
+      },
       "CoverOption": {
         "type": "object",
         "description": "A ranked way to cover a session.",
@@ -1254,6 +1901,81 @@
           }
         }
       },
+      "CoverOptionFacts": {
+        "type": "object",
+        "required": [
+          "label",
+          "qualified",
+          "week_hours",
+          "max_weekly_hours"
+        ],
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "max_weekly_hours": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "qualified": {
+            "type": "boolean"
+          },
+          "teacher": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TeacherId",
+                "description": "Teacher to notify if this option is chosen (none for study)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "week_hours": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "CoverSessionFacts": {
+        "type": "object",
+        "required": [
+          "date",
+          "when",
+          "what",
+          "options"
+        ],
+        "properties": {
+          "assigned": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Cover already assigned."
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CoverOptionFacts"
+            },
+            "description": "Ranked by the engine: the first one is its choice."
+          },
+          "what": {
+            "type": "string",
+            "description": "\"1AC-A · Français\""
+          },
+          "when": {
+            "type": "string",
+            "description": "\"lundi 08:00, 1 h\""
+          }
+        }
+      },
       "DayKind": {
         "type": "string",
         "description": "Classification of a single date, as drawn in the annual timeline.",
@@ -1281,6 +2003,49 @@
             "format": "date"
           },
           "label": {
+            "type": "string"
+          }
+        }
+      },
+      "ExplainConflictRequest": {
+        "type": "object",
+        "required": [
+          "conflict"
+        ],
+        "properties": {
+          "conflict": {
+            "$ref": "#/components/schemas/Conflict"
+          },
+          "lang": {
+            "$ref": "#/components/schemas/Lang"
+          },
+          "scenario": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ConstraintSpec"
+            },
+            "description": "The constraints the conflict's indexes refer to (a what-if\nscenario); the recorded constraints when absent."
+          }
+        }
+      },
+      "Explanation": {
+        "type": "object",
+        "required": [
+          "text",
+          "suggestions"
+        ],
+        "properties": {
+          "suggestions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Changes that would make the week feasible, most promising first."
+          },
+          "text": {
             "type": "string"
           }
         }
@@ -1347,9 +2112,14 @@
         "required": [
           "status",
           "solver",
-          "cache"
+          "cache",
+          "assistant"
         ],
         "properties": {
+          "assistant": {
+            "type": "boolean",
+            "description": "The AI assistant is configured."
+          },
           "cache": {
             "type": "string",
             "description": "`memory`, `redis` or `disabled`."
@@ -1377,6 +2147,55 @@
             "type": "integer",
             "format": "int64",
             "description": "Days between the provisional and the official date (-3 to 3)."
+          }
+        }
+      },
+      "ImportReport": {
+        "type": "object",
+        "description": "What an import wrote.",
+        "required": [
+          "teachers",
+          "rooms",
+          "classes",
+          "subjects",
+          "lessons",
+          "constraints",
+          "versions_removed",
+          "absences_removed"
+        ],
+        "properties": {
+          "absences_removed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "classes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "constraints": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "lessons": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "rooms": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "subjects": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "teachers": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "versions_removed": {
+            "type": "integer",
+            "description": "Timetable versions and absences removed with the old data.",
+            "minimum": 0
           }
         }
       },
@@ -1440,6 +2259,14 @@
           }
         }
       },
+      "Lang": {
+        "type": "string",
+        "description": "Language of the assistant's answers.",
+        "enum": [
+          "fr",
+          "ar"
+        ]
+      },
       "Lesson": {
         "type": "object",
         "description": "A weekly teaching requirement: one session of `duration` consecutive\nhours of `subject` for `class`, taught by `teacher`.",
@@ -1500,6 +2327,21 @@
               "null"
             ],
             "description": "Free text for the school only. Never sent to the AI assistant: an\nabsence is passed on as an anonymous unavailability."
+          },
+          "teacher": {
+            "$ref": "#/components/schemas/TeacherId"
+          }
+        }
+      },
+      "Notification": {
+        "type": "object",
+        "required": [
+          "teacher",
+          "message"
+        ],
+        "properties": {
+          "message": {
+            "type": "string"
           },
           "teacher": {
             "$ref": "#/components/schemas/TeacherId"
@@ -1683,6 +2525,43 @@
           }
         }
       },
+      "ProposeConstraintRequest": {
+        "type": "object",
+        "description": "Sent by the user: a constraint in plain French (or Arabic).",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "lang": {
+            "$ref": "#/components/schemas/Lang"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "RecordedConstraint": {
+        "type": "object",
+        "description": "A constraint as stored: the structured form plus the original sentence\ntyped by the user, kept for audit.",
+        "required": [
+          "spec",
+          "from_ai"
+        ],
+        "properties": {
+          "from_ai": {
+            "type": "boolean"
+          },
+          "source_text": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "spec": {
+            "$ref": "#/components/schemas/ConstraintSpec"
+          }
+        }
+      },
       "ReplanStrategy": {
         "type": "string",
         "description": "How the period version was obtained, from least to most disruptive.",
@@ -1752,6 +2631,55 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          }
+        }
+      },
+      "SchoolData": {
+        "type": "object",
+        "description": "The school's reference data, as imported from a spreadsheet: it\nreplaces teachers, rooms, classes, subjects, lessons and constraints.",
+        "required": [
+          "teachers",
+          "rooms",
+          "classes",
+          "subjects",
+          "lessons"
+        ],
+        "properties": {
+          "classes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SchoolClass"
+            }
+          },
+          "constraints": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecordedConstraint"
+            }
+          },
+          "lessons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Lesson"
+            }
+          },
+          "rooms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Room"
+            }
+          },
+          "subjects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Subject"
+            }
+          },
+          "teachers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Teacher"
+            }
           }
         }
       },
@@ -1929,10 +2857,30 @@
           }
         }
       },
+      "StoredConstraint": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/RecordedConstraint"
+          },
+          {
+            "type": "object",
+            "required": [
+              "id"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/components/schemas/ConstraintId"
+              }
+            }
+          }
+        ],
+        "description": "A recorded constraint with its storage id (to delete it)."
+      },
       "Strength": {
         "oneOf": [
           {
             "type": "object",
+            "title": "Hard",
             "required": [
               "kind"
             ],
@@ -1947,6 +2895,7 @@
           },
           {
             "type": "object",
+            "title": "Soft",
             "required": [
               "weight",
               "kind"
@@ -1992,6 +2941,26 @@
         "type": "integer",
         "format": "int32",
         "minimum": 0
+      },
+      "SubstituteAdvice": {
+        "type": "object",
+        "required": [
+          "summary",
+          "notifications"
+        ],
+        "properties": {
+          "notifications": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Notification"
+            },
+            "description": "Draft messages to the teachers who would cover (not sent)."
+          },
+          "summary": {
+            "type": "string",
+            "description": "Which options to pick and why."
+          }
+        }
       },
       "SubstituteChoice": {
         "oneOf": [
@@ -2691,6 +3660,193 @@
           "FRI",
           "SAT"
         ]
+      },
+      "WhatIfAdvice": {
+        "type": "object",
+        "required": [
+          "summary",
+          "result"
+        ],
+        "properties": {
+          "result": {
+            "$ref": "#/components/schemas/WhatIfResult"
+          },
+          "summary": {
+            "type": "string"
+          }
+        }
+      },
+      "WhatIfFacts": {
+        "type": "object",
+        "description": "Payload of the `summarize-what-if` tool.",
+        "required": [
+          "lang",
+          "scenario",
+          "feasible",
+          "moved",
+          "teacher_changed",
+          "unchanged",
+          "changes"
+        ],
+        "properties": {
+          "changes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Moved sessions, at most 30: \"1AC-A · Maths · M. Alami : lundi 08:00 -> mardi 10:00\"."
+          },
+          "conflict": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ConflictFacts"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "feasible": {
+            "type": "boolean"
+          },
+          "lang": {
+            "$ref": "#/components/schemas/Lang"
+          },
+          "moved": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "scenario": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "\"ajout : …\", \"retrait : …\""
+          },
+          "teacher_changed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "unchanged": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "WhatIfQuestion": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/WhatIfRequest"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "lang": {
+                "$ref": "#/components/schemas/Lang"
+              }
+            }
+          }
+        ]
+      },
+      "WhatIfRequest": {
+        "type": "object",
+        "properties": {
+          "add": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConstraintSpec"
+            },
+            "description": "Constraints added for the scenario (not recorded)."
+          },
+          "remove": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConstraintId"
+            },
+            "description": "Recorded constraints left out of the scenario."
+          },
+          "time_limit_s": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Solver time limit in seconds (default 30).",
+            "minimum": 0
+          }
+        }
+      },
+      "WhatIfResult": {
+        "type": "object",
+        "description": "Result of a scenario, compared with the latest base version. Nothing is\nsaved.",
+        "required": [
+          "feasible",
+          "constraints"
+        ],
+        "properties": {
+          "conflict": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Conflict"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "constraints": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConstraintSpec"
+            },
+            "description": "Constraints of the scenario, in the order the solver saw them."
+          },
+          "diff": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TimetableDiff",
+                "description": "Changes from the latest base version (none when there is no version)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "feasible": {
+            "type": "boolean"
+          },
+          "stats": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SolveStats"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "timetable": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timetable"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "WhatIfSummary": {
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        }
       }
     }
   }

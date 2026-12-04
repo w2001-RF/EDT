@@ -3,7 +3,18 @@ name = "edt-data-pipelines"
 version = "0.1.0"
 description = "Excel imports, cleaning, consistency checks and statistics (Polars, DuckDB)"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "duckdb>=2.0.1",
+    "fastexcel>=0.22.0",
+    "httpx>=0.29.0",
+    "polars>=2.2.0",
+    "pyarrow>=26.0.1",
+    "pydantic>=2.14.4",
+    "xlsxwriter>=3.3.5",
+]
+
+[project.scripts]
+edt-data = "data_pipelines.cli:main"
 
 [build-system]
 requires = ["hatchling"]
@@ -11,3 +22,11 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/data_pipelines"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

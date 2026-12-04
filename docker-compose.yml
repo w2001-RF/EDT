@@ -8,6 +8,8 @@
 #   docker compose -f docker-compose.yml -f docker-compose.mysql.yml up -d --build
 # Redis cache (several API instances; otherwise the in-memory cache is enough):
 #   EDT_CACHE=redis://redis:6379 docker compose --profile cache up -d
+# AI assistant (constraints in plain French, conflict explanations, covers):
+#   ANTHROPIC_API_KEY=... EDT_AI_SERVICE_URL=http://ai-service:8090 #     docker compose --profile ai up -d --build
 services:
   api:
     build: .
@@ -17,6 +19,8 @@ services:
       EDT_LOG: ${EDT_LOG:-info}
       # memory (default), off, or redis://redis:6379 with the "cache" profile
       EDT_CACHE: ${EDT_CACHE:-memory}
+      # Empty: assistant off. http://ai-service:8090 with the "ai" profile.
+      EDT_AI_SERVICE_URL: ${EDT_AI_SERVICE_URL:-}
     ports:
       - "${EDT_PORT:-8080}:8080"
     depends_on:
@@ -37,6 +41,15 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+    restart: unless-stopped
+
+  ai-service:
+    build: python/ai-service
+    image: edt-ai:latest
+    profiles: ["ai"]
+    environment:
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:?set ANTHROPIC_API_KEY for the ai profile}
+      EDT_AI_MODEL: ${EDT_AI_MODEL:-claude-opus-5-5}
     restart: unless-stopped
 
   redis:

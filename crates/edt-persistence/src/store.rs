@@ -409,7 +409,7 @@ impl LessonRepository for SqlStore {
 }
 
 impl ConstraintRepository for SqlStore {
-    async fn all_constraints(&self) -> RepoResult<Vec<RecordedConstraint>> {
+    async fn all_constraints(&self) -> RepoResult<Vec<StoredConstraint>> {
         constraint::Entity::find()
             .order_by_asc(constraint::Column::Id)
             .all(&self.db)
@@ -417,17 +417,20 @@ impl ConstraintRepository for SqlStore {
             .map_err(db_err)?
             .into_iter()
             .map(|m| {
-                Ok(RecordedConstraint {
-                    spec: serde_json::from_str(&m.spec_json).map_err(corrupt)?,
-                    source_text: m.source_text,
-                    from_ai: m.from_ai,
+                Ok(StoredConstraint {
+                    id: ConstraintId(to_u32(m.id, "constraint id")?),
+                    constraint: RecordedConstraint {
+                        spec: serde_json::from_str(&m.spec_json).map_err(corrupt)?,
+                        source_text: m.source_text,
+                        from_ai: m.from_ai,
+                    },
                 })
             })
             .collect()
     }
 
-    async fn add_constraint(&self, c: &RecordedConstraint) -> RepoResult<()> {
-        constraint::ActiveModel {
+    async fn add_constraint(&self, c: &RecordedConstraint) -> RepoResult<ConstraintId> {
+        let m = constraint::ActiveModel {
             id: NotSet,
             spec_json: Set(serde_json::to_string(&c.spec).map_err(corrupt)?),
             source_text: Set(c.source_text.clone()),
@@ -436,6 +439,17 @@ impl ConstraintRepository for SqlStore {
         .insert(&self.db)
         .await
         .map_err(db_err)?;
+        Ok(ConstraintId(to_u32(m.id, "constraint id")?))
+    }
+
+    async fn delete_constraint(&self, cid: ConstraintId) -> RepoResult<()> {
+        let res = constraint::Entity::delete_by_id(id(cid.0))
+            .exec(&self.db)
+            .await
+            .map_err(db_err)?;
+        if res.rows_affected == 0 {
+            return Err(RepositoryError::NotFound(cid.to_string()));
+        }
         Ok(())
     }
 }

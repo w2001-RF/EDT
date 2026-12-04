@@ -1,16 +1,12 @@
 //! Long absences: a temporary teacher takes every lesson of the absent
 //! teacher for a period, and the week is re-solved with minimal changes.
 
+use crate::minimal::solve_minimal_change;
 use edt_domain::{Instance, LessonId, Placement, TeacherId, TeacherOverride, Timetable};
-use edt_solver::{SolveError, SolveParams, SolveStats, TimetableBackend};
+use edt_solver::{SolveError, SolveStats, TimetableBackend};
 use serde::Serialize;
 use std::collections::HashSet;
 use std::time::Duration;
-
-/// Penalty per moved session in the minimal-change re-solve. Far above the
-/// built-in preferences, so moving one session is never worth a better
-/// spread.
-pub const CHANGE_PENALTY: u32 = 1_000;
 
 /// How the period version was obtained, from least to most disruptive.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -81,79 +77,31 @@ pub fn replan_for_substitute(
         pinned: true,
         ..p.clone()
     };
-    let others_pinned = SolveParams {
-        time_limit,
-        fixed: Timetable {
-            placements: base
-                .placements
-                .iter()
-                .filter(|p| !moved.contains(&p.lesson))
-                .map(pin)
-                .collect(),
-        },
-        hint: base.clone(),
-        change_penalty: CHANGE_PENALTY,
+    let others_pinned = Timetable {
+        placements: base
+            .placements
+            .iter()
+            .filter(|p| !moved.contains(&p.lesson))
+            .map(pin)
+            .collect(),
     };
-    let attempt = match backend.solve(&period, &others_pinned) {
-        Ok(s) => Some((s, ReplanStrategy::MovedAbsentLessons)),
-        Err(SolveError::Infeasible { .. } | SolveError::Timeout) => None,
-        Err(e) => return Err(e),
-    };
-    let (solution, strategy) = match attempt {
-        Some(found) => found,
-        None => {
-            let minimal = SolveParams {
-                fixed: Timetable {
+    let (timetable, stats, strategy) =
+        match solve_minimal_change(backend, &period, base, others_pinned, time_limit) {
+            Ok((t, s)) => (t, s, ReplanStrategy::MovedAbsentLessons),
+            Err(SolveError::Infeasible { .. } | SolveError::Timeout) => {
+                let user_pins = Timetable {
                     placements: base
                         .placements
                         .iter()
                         .filter(|p| p.pinned)
                         .cloned()
                         .collect(),
-                },
-                ..others_pinned
-            };
-            (
-                backend.solve(&period, &minimal)?,
-                ReplanStrategy::MinimalChange,
-            )
-        }
-    };
-
-    // Keep the user's pins; the pins added for the solve are not theirs.
-    let user_pins: HashSet<LessonId> = base
-        .placements
-        .iter()
-        .filter(|p| p.pinned)
-        .map(|p| p.lesson)
-        .collect();
-    let timetable = Timetable {
-        placements: solution
-            .timetable
-            .placements
-            .into_iter()
-            .map(|p| Placement {
-                pinned: user_pins.contains(&p.lesson),
-                ..p
-            })
-            .collect(),
-    };
-    // Report the school's soft penalty only, without the change penalties
-    // added for this solve (CP-SAT counts them in its objective).
-    let moved_count = timetable
-        .placements
-        .iter()
-        .filter(|p| {
-            !base
-                .placements
-                .iter()
-                .any(|b| b.lesson == p.lesson && b.start == p.start && b.room == p.room)
-        })
-        .count() as u64;
-    let mut stats = solution.stats;
-    stats.soft_penalty = stats
-        .soft_penalty
-        .saturating_sub(moved_count * u64::from(CHANGE_PENALTY));
+                };
+                let (t, s) = solve_minimal_change(backend, &period, base, user_pins, time_limit)?;
+                (t, s, ReplanStrategy::MinimalChange)
+            }
+            Err(e) => return Err(e),
+        };
     Ok(Replan {
         timetable,
         overrides,

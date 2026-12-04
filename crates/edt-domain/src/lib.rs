@@ -13,12 +13,14 @@ pub mod time;
 pub mod timetable;
 
 pub use absence::{Absence, AbsenceStatus, Cover, CoverAssignment, NewAbsence};
-pub use constraint::{ConstraintSpec, HalfDay, RecordedConstraint, Strength};
+pub use constraint::{ConstraintSpec, HalfDay, RecordedConstraint, StoredConstraint, Strength};
 pub use diff::{PlacementChange, SessionAt, TimetableDiff};
 pub use entities::{Lesson, Room, RoomKind, SchoolClass, Subject, Teacher};
-pub use ids::{AbsenceId, ClassId, LessonId, RoomId, SubjectId, TeacherId, VersionId};
+pub use ids::{
+    AbsenceId, ClassId, ConstraintId, LessonId, RoomId, SubjectId, TeacherId, VersionId,
+};
 pub use time::{Slot, SlotGrid, Weekday};
 pub use timetable::{
-    Instance, NewVersion, Period, Placement, TeacherOverride, Timetable, TimetableVersion,
-    VersionInfo, VersionStatus,
+    Instance, NewVersion, Period, Placement, SchoolData, TeacherOverride, Timetable,
+    TimetableVersion, VersionInfo, VersionStatus,
 };

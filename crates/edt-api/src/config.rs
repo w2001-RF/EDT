@@ -29,6 +29,11 @@ pub struct Config {
     pub cache: String,
     /// Lifetime of a cached read, in seconds.
     pub cache_ttl_s: u64,
+    /// Base URL of the AI service (`python/ai-service`), e.g.
+    /// `http://127.0.0.1:8090`. The assistant is off when unset.
+    pub ai_service_url: Option<String>,
+    /// Time limit of one assistant call, in seconds.
+    pub ai_timeout_s: u64,
 }
 
 impl Default for Config {
@@ -44,6 +49,8 @@ impl Default for Config {
             cpsat_runner_command: None,
             cache: "memory".into(),
             cache_ttl_s: 300,
+            ai_service_url: None,
+            ai_timeout_s: 120,
         }
     }
 }
@@ -69,6 +76,24 @@ impl Config {
             Err(e) => {
                 tracing::warn!(error = %e, "cache unavailable: using the in-memory cache");
                 edt_cache::Cache::memory(ttl)
+            }
+        }
+    }
+
+    /// The AI service client, when configured.
+    pub fn assistant(
+        &self,
+    ) -> Option<std::sync::Arc<dyn edt_application::assistant::AssistantClient>> {
+        let url = self.ai_service_url.as_deref()?.trim();
+        if url.is_empty() {
+            return None;
+        }
+        let timeout = std::time::Duration::from_secs(self.ai_timeout_s.max(1));
+        match crate::assistant::HttpAssistant::new(url, timeout) {
+            Ok(client) => Some(std::sync::Arc::new(client)),
+            Err(e) => {
+                tracing::warn!(error = %e, "AI service client cannot start: assistant off");
+                None
             }
         }
     }

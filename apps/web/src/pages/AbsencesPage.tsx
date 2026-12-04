@@ -128,7 +128,37 @@ const ShortAbsence = observer(function ShortAbsence({ vm }: { vm: AbsencesViewMo
           </li>
         ))}
       </ol>
-      <p className="muted small">Recommandation de l'assistant IA et notification du remplaçant : phase 3.</p>
+      <section className="assistant-block" aria-label="Recommandation de l'assistant IA">
+        <div className="panel-head">
+          <h3>Recommandation de l'assistant IA</h3>
+          <button className="btn soft small" onClick={() => void vm.askAdvice()} disabled={vm.busy !== null}>
+            {vm.busy === "advice" ? "Analyse…" : vm.advice ? "Actualiser" : "Demander"}
+          </button>
+        </div>
+        {vm.advice ? (
+          <>
+            <p>{vm.advice.summary}</p>
+            {vm.notifications.length > 0 && (
+              <>
+                <h4 className="small">Messages à envoyer (brouillons)</h4>
+                <ul className="notifications">
+                  {vm.notifications.map((n, i) => (
+                    <li key={i}>
+                      <strong>{n.teacher}</strong>
+                      <p>{n.message}</p>
+                      <button className="btn ghost small" onClick={() => void navigator.clipboard?.writeText(n.message)}>
+                        Copier
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </>
+        ) : (
+          <p className="muted small">L'assistant ne reçoit ni le motif de l'absence ni aucune donnée personnelle des élèves.</p>
+        )}
+      </section>
     </>
   );
 });

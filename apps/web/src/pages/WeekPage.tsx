@@ -1,10 +1,19 @@
 import { observer } from "mobx-react-lite";
 import { useEffect } from "react";
-import type { Cell, WeekViewModel } from "@edt/viewmodels";
+import type { AssistantViewModel, Cell, WeekViewModel } from "@edt/viewmodels";
 import { dayName } from "@edt/core";
+import { AssistantPanel } from "../components/AssistantPanel";
 import { Banner } from "../components/Banner";
 
-export const WeekPage = observer(function WeekPage({ vm, validatorReady }: { vm: WeekViewModel; validatorReady: boolean }) {
+export const WeekPage = observer(function WeekPage({
+  vm,
+  assistant,
+  validatorReady,
+}: {
+  vm: WeekViewModel;
+  assistant: AssistantViewModel;
+  validatorReady: boolean;
+}) {
   useEffect(() => {
     if (!vm.instance && vm.busy !== "load") void vm.load();
   }, [vm]);
@@ -137,13 +146,7 @@ export const WeekPage = observer(function WeekPage({ vm, validatorReady }: { vm:
             </section>
           )}
 
-          <section className="card panel">
-            <h2>Assistant IA</h2>
-            <p className="muted small">
-              Saisie de contraintes en langage naturel et explication des conflits : prévu en phase 3 (service
-              <code> ai-service</code>).
-            </p>
-          </section>
+          <AssistantPanel vm={assistant} conflict={vm.conflict} />
         </aside>
       </div>
     </>

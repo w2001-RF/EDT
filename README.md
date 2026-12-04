@@ -8,7 +8,7 @@ Moteur Rust qui produit, pour chaque classe, un emploi du temps annuel daté en 
 
 Documentation : [architecture](docs/architecture.md) · [spécification des écrans](docs/specification-ecrans.md) · [maquettes](docs/maquettes/maquettes-edt.html)
 
-## État : phase 2 terminée (annuel, absences, versions)
+## État : phase 3 terminée (assistant IA, import Excel, scénarios « et si »)
 
 | Brique | État |
 | --- | --- |
@@ -19,11 +19,13 @@ Documentation : [architecture](docs/architecture.md) · [spécification des écr
 | `edt-repair` | Absence courte : séances à couvrir, remplaçants qualifiés et libres classés par charge (plafond hebdomadaire), étude surveillée, affectation automatique. Absence longue : vacataire, re-résolution en trois paliers (mêmes créneaux → seules les séances de l'absent bougent → changements minimaux) |
 | `edt-cache` | Cache-aside Redis, mémoire (moka) ou désactivé ; vidé à chaque écriture |
 | `edt-persistence` | SeaORM 2 (PostgreSQL, MySQL/MariaDB, SQLite), migrations, `SqlStore`, `QueryCatalog` par dialecte |
-| `edt-application` | Génération (épinglage, hint), édition de séance, validation de version, exports CSV et **FET** (`.fet`), dépliage annuel, absences (déclarer, proposer, affecter, période longue), diff de versions |
+| `edt-application` | Génération (épinglage, hint), édition de séance, validation de version, exports CSV et **FET** (`.fet`), dépliage annuel, absences (déclarer, proposer, affecter, période longue), diff de versions ; contraintes de l'école, import d'une école complète, scénarios « et si » (rien n'est enregistré), orchestration de l'assistant IA |
 | `edt-api` | API axum documentée en OpenAPI (`/api/openapi.json`) ; sert aussi l'application web |
 | `packages/*` | Client API typé (généré depuis l'OpenAPI), `core` (formatage, couleurs, dates), ViewModels MobX testés, validateur WASM |
-| `apps/web` | React 19 + Vite : « Semaine type », « Calendrier annuel » (volumes, jours exceptionnels, fêtes à confirmer), « Absences et remplacements », « Versions » (diff) |
-| `edt-worker`, `edt-desktop`, `apps/mobile`, IA, benchmark Pumpkin/SolverForge (1 bis) | Phases suivantes |
+| `apps/web` | React 19 + Vite : « Semaine type » (avec le panneau Assistant IA), « Calendrier annuel » (volumes, jours exceptionnels, fêtes à confirmer), « Absences et remplacements » (recommandation de l'assistant), « Contraintes » (liste, « Et sans ? »), « Versions » (diff) |
+| `python/ai-service` | FastAPI sans état, Claude (`claude-opus-5-5`, sorties JSON typées) : phrase → contrainte, explication des conflits, recommandation de remplaçants avec brouillons de messages, résumé d'un scénario |
+| `python/data-pipelines` | `edt-data` : classeur Excel de l'école (modèle, nettoyage, contrôles de cohérence, import), statistiques DuckDB (volumes dispensés, charges, remplacements) |
+| `edt-worker`, `edt-desktop`, `apps/mobile`, benchmark Pumpkin/SolverForge (1 bis) | Phases suivantes |
 
 Choix de la phase 2 :
 
@@ -42,6 +44,26 @@ Choix de la phase 2 :
   (fériés, fêtes provisoires, jours exceptionnels, Ramadan, absences non
   remplacées).
 
+Choix de la phase 3 :
+
+- **Rust orchestre, Python traduit.** Les routes `/api/assistant/*` préparent
+  les faits (noms résolus), appellent `ai-service`, puis revérifient la réponse :
+  une contrainte proposée qui cite un enseignant inconnu est signalée et ne peut
+  pas être confirmée ; un message adressé à quelqu'un hors des options est
+  rejeté. Le service IA ne lit pas la base et ne garde rien.
+- **Confidentialité par les types.** Les faits envoyés pour une absence n'ont
+  pas de champ « motif » : le motif ne peut pas partir vers le modèle (testé
+  en Rust et en Python).
+- **Un seul contrat.** Les modèles Pydantic des deux services Python sont
+  générés depuis l'OpenAPI de Rust, comme les types TypeScript.
+- **Sans assistant, tout fonctionne.** Sans `ai_service_url`, les routes de
+  l'assistant répondent 503 ; « Tester d'abord » et « Et sans ? » passent alors
+  par `/api/what-if` et montrent les chiffres du moteur seuls.
+- **Import = remplacement.** `POST /api/instance/import` remplace enseignants,
+  salles, classes, matières, leçons et contraintes en une transaction ; les
+  versions et absences (qui y font référence) sont supprimées, le calendrier
+  est conservé ; refus (409) s'il existe une version validée, sauf `replace=true`.
+
 ## Démarrer
 
 Prérequis : Rust, Node 24 + pnpm, uv (CP-SAT), `wasm-bindgen-cli 0.2.130`.
@@ -52,6 +74,24 @@ pnpm install && pnpm --filter @edt/validator-wasm build
 cargo run -p edt-api -- seed-demo   # charge l'école de démo (vide la base)
 cargo run -p edt-api                # API sur http://127.0.0.1:8080
 pnpm --filter @edt/web dev          # interface sur http://localhost:5173 (proxy vers l'API)
+```
+
+Assistant IA (facultatif) :
+
+```sh
+ant auth login                      # ou : export ANTHROPIC_API_KEY=...
+cd python/ai-service && uv sync && uv run ai-service   # http://127.0.0.1:8090
+# puis dans edt.toml : ai_service_url = "http://127.0.0.1:8090"
+```
+
+Classeur de l'école :
+
+```sh
+cd python/data-pipelines && uv sync
+uv run edt-data template ecole.xlsx                    # classeur vide (ou --api URL : l'école actuelle)
+uv run edt-data check ecole.xlsx                       # nettoyage + contrôles, sans rien envoyer
+uv run edt-data import ecole.xlsx --api http://127.0.0.1:8080 [--replace]
+uv run edt-data stats --api http://127.0.0.1:8080 --out stats/   # CSV (séparateur ;)
 ```
 
 La base vient de `edt.toml` (non versionné ; modèle : `config/edt.example.toml`),
@@ -75,6 +115,6 @@ cargo test --workspace              # SQLite toujours ; PostgreSQL/MySQL/Redis s
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all
 pnpm -r typecheck && pnpm -r test   # ViewModels (vitest) + validateur WASM
-pnpm --filter @edt/api-client generate   # régénère openapi.json + types TS après un changement d'API
-cd python/ai-service && uv sync     # ajouter --system-certs derrière un proxy TLS
+pnpm --filter @edt/api-client generate   # régénère openapi.json, types TS et modèles Pydantic après un changement d'API
+cd python/ai-service && uv run pytest     # idem dans python/data-pipelines ; UV_SYSTEM_CERTS=1 derrière un proxy TLS
 ```

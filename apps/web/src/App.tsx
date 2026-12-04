@@ -4,6 +4,7 @@ import { createApiClient, type Instance, type Violation } from "@edt/api-client"
 import { loadValidator, validate } from "@edt/validator-wasm";
 import {
   AbsencesViewModel,
+  AssistantViewModel,
   CalendarViewModel,
   ShellViewModel,
   VersionsViewModel,
@@ -16,9 +17,10 @@ import { CalendarPage } from "./pages/CalendarPage";
 import { AbsencesPage } from "./pages/AbsencesPage";
 import { VersionsPage } from "./pages/VersionsPage";
 import { PlaceholderPage } from "./pages/PlaceholderPage";
+import { ConstraintsPage } from "./pages/ConstraintsPage";
 
 const api = createApiClient();
-const READY = new Set(["week", "calendar", "absences", "versions"]);
+const READY = new Set(["week", "calendar", "absences", "versions", "constraints"]);
 
 /** WASM validator: the grid checks moves with the backend's own Rust code. */
 const wasmValidate: ValidateFn = (instance: Instance, timetable) => validate<Violation>(instance, timetable);
@@ -32,13 +34,14 @@ function useViewModels() {
       calendar: new CalendarViewModel(api),
       absences: new AbsencesViewModel(api),
       versions: new VersionsViewModel(api),
+      assistant: new AssistantViewModel(api),
     };
   });
   return vms;
 }
 
 export const App = observer(function App() {
-  const { shell, week, calendar, absences, versions } = useViewModels();
+  const { shell, week, calendar, absences, versions, assistant } = useViewModels();
   const [validatorReady, setValidatorReady] = useState(false);
 
   useEffect(() => {
@@ -51,7 +54,8 @@ export const App = observer(function App() {
     window.location.hash = shell.route;
     document.documentElement.lang = shell.lang;
     week.setLang(shell.lang);
-  }, [shell.route, shell.lang, week]);
+    assistant.setLang(shell.lang);
+  }, [shell.route, shell.lang, week, assistant]);
 
   return (
     <div className="layout">
@@ -60,10 +64,11 @@ export const App = observer(function App() {
         <button className="menu-toggle" onClick={shell.toggleMenu} aria-expanded={shell.menuOpen} aria-controls="nav">
           Menu
         </button>
-        {shell.route === "week" && <WeekPage vm={week} validatorReady={validatorReady} />}
+        {shell.route === "week" && <WeekPage vm={week} assistant={assistant} validatorReady={validatorReady} />}
         {shell.route === "calendar" && <CalendarPage vm={calendar} />}
         {shell.route === "absences" && <AbsencesPage vm={absences} />}
         {shell.route === "versions" && <VersionsPage vm={versions} />}
+        {shell.route === "constraints" && <ConstraintsPage vm={assistant} />}
         {!READY.has(shell.route) && <PlaceholderPage title={shell.title} route={shell.route} />}
       </main>
     </div>
