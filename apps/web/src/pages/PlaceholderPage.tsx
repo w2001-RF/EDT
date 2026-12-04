@@ -1,14 +1,15 @@
-const PHASE: Record<string, string> = {};
+import { useT } from "../i18n";
 
-export function PlaceholderPage({ title, route }: { title: string; route: string }) {
+export function PlaceholderPage({ title }: { title: string }) {
+  const t = useT();
   return (
     <>
       <header className="page-header">
         <h1>{title}</h1>
       </header>
       <section className="card panel">
-        <p>Cet écran n'est pas encore disponible.</p>
-        <p className="muted">Prévu : {PHASE[route] ?? "à concevoir (voir docs/specification-ecrans.md)"}.</p>
+        <p>{t.placeholder.unavailable}</p>
+        <p className="muted">{t.placeholder.planned}</p>
       </section>
     </>
   );

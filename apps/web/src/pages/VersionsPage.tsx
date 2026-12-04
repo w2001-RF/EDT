@@ -3,8 +3,11 @@ import { useEffect } from "react";
 import type { VersionsViewModel } from "@edt/viewmodels";
 import { Banner } from "../components/Banner";
 import { DiffList } from "../components/DiffList";
+import { useT } from "../i18n";
 
 export const VersionsPage = observer(function VersionsPage({ vm }: { vm: VersionsViewModel }) {
+  const t = useT();
+  const v = t.versions;
   useEffect(() => {
     void vm.load();
   }, [vm]);
@@ -13,24 +16,24 @@ export const VersionsPage = observer(function VersionsPage({ vm }: { vm: Version
     <>
       <header className="page-header">
         <div>
-          <div className="kicker">Chaque résolution produit une version datée, validée par un humain</div>
-          <h1>Versions</h1>
+          <div className="kicker">{v.kicker}</div>
+          <h1>{v.title}</h1>
         </div>
       </header>
       {vm.error && <Banner kind="error" text={vm.error} onClose={() => (vm.error = null)} />}
       <div className="split wide-side">
         <section className="card panel">
           {vm.rows.length === 0 && !vm.loading ? (
-            <p className="muted">Aucune version : générez une semaine type.</p>
+            <p className="muted">{v.none}</p>
           ) : (
             <table className="table versions">
               <thead>
                 <tr>
-                  <th>Version</th>
-                  <th>Portée</th>
-                  <th>Origine</th>
-                  <th>Créée</th>
-                  <th>Statut</th>
+                  <th>{v.colVersion}</th>
+                  <th>{v.colScope}</th>
+                  <th>{v.colOrigin}</th>
+                  <th>{v.colCreated}</th>
+                  <th>{v.colStatus}</th>
                 </tr>
               </thead>
               <tbody>
@@ -55,7 +58,7 @@ export const VersionsPage = observer(function VersionsPage({ vm }: { vm: Version
         </section>
         <section className="card panel" aria-live="polite">
           <h2 className="plain">
-            {vm.diff ? `${vm.diff.from.label} → ${vm.diff.to.label}` : "Différences"}
+            {vm.diff ? `${vm.diff.from.label} ${t.arrow} ${vm.diff.to.label}` : v.diffTitle}
           </h2>
           {vm.diffNote && <p className="muted">{vm.diffNote}</p>}
           {vm.diff && (

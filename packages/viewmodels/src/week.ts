@@ -18,6 +18,7 @@ import {
   describeSlot,
   formatDuration,
   isOpen,
+  messages,
   slotKey,
   slotStart,
   subjectColor,
@@ -217,9 +218,9 @@ export class WeekViewModel {
     return {
       hardViolations: this.violations.length,
       softPenalty: v?.soft_penalty ?? null,
-      backend: v?.backend === "cpsat" ? "CP-SAT" : v?.backend === "greedy" ? "Glouton" : (v?.backend ?? "—"),
-      solveTime: this.busy === "solve" ? "en cours" : formatDuration(v?.solve_ms),
-      version: v ? `${v.label} · ${v.status === "draft" ? "brouillon" : "validée"}` : "aucune",
+      backend: v?.backend === "cpsat" ? "CP-SAT" : v?.backend === "greedy" ? this.m.week.greedy : (v?.backend ?? "—"),
+      solveTime: this.busy === "solve" ? this.m.week.running : formatDuration(v?.solve_ms, this.lang),
+      version: v ? this.m.week.versionState(v.label, v.status === "draft") : this.m.week.noVersion,
     };
   }
 
@@ -250,7 +251,7 @@ export class WeekViewModel {
   }
 
   get solveLabel(): string {
-    return this.busy === "solve" ? "Résolution en cours…" : "Lancer la résolution";
+    return this.busy === "solve" ? this.m.week.solveBusy : this.m.week.solve;
   }
 
   /** Download link of the CSV export for the selected class. */
@@ -276,6 +277,11 @@ export class WeekViewModel {
     this.lang = lang;
   }
 
+  /** Text in the current language. */
+  get m() {
+    return messages(this.lang);
+  }
+
   dismiss(): void {
     this.error = null;
     this.notice = null;
@@ -293,10 +299,7 @@ export class WeekViewModel {
         this.conflict = null;
         this.selectedLesson = null;
         this.moving = false;
-        this.notice =
-          `${report.label} générée : ${report.placed} séances` +
-          (report.pinned_kept ? `, ${report.pinned_kept} épinglée(s) conservée(s)` : "") +
-          (report.stats.optimal ? " (optimale)." : ".");
+        this.notice = this.m.week.generated(report.label, report.placed, report.pinned_kept, !!report.stats.optimal);
       });
     } catch (e) {
       runInAction(() => (this.conflict = conflictOf(e)));
@@ -337,7 +340,7 @@ export class WeekViewModel {
       );
       runInAction(() => {
         this.view = view;
-        this.notice = `${view.version.label} validée.`;
+        this.notice = this.m.week.validatedNotice(view.version.label);
       });
     } catch (e) {
       this.fail(e);

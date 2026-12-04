@@ -17,52 +17,51 @@ import {
   type WhatIfRequest,
   type WhatIfResult,
 } from "@edt/api-client";
-import { dayName } from "@edt/core";
+import { dayName, messages } from "@edt/core";
 import { diffSummary } from "./diff";
 
-const HALF_DAY = { morning: "matin", afternoon: "après-midi" } as const;
-
-function strengthText(spec: ConstraintSpec): string {
-  return spec.strength.kind === "hard" ? "obligatoire" : `souhait, poids ${spec.strength.weight}`;
-}
-
-/** French sentence for a constraint, with names (same wording as the engine). */
-export function describeConstraint(instance: Instance | null, spec: ConstraintSpec): string {
-  const teacher = (id: number) => instance?.teachers.find((t) => t.id === id)?.name ?? `enseignant #${id}`;
-  const subject = (id: number) => instance?.subjects.find((s) => s.id === id)?.name ?? `matière #${id}`;
-  const cls = (id: number) => instance?.classes.find((c) => c.id === id)?.code ?? `classe #${id}`;
+/** Sentence for a constraint, with names (same wording as the engine in French). */
+export function describeConstraint(instance: Instance | null, spec: ConstraintSpec, lang: Lang = "fr"): string {
+  const m = messages(lang).constraint;
+  const teacher = (id: number) => instance?.teachers.find((t) => t.id === id)?.name ?? m.teacher(id);
+  const subject = (id: number) => instance?.subjects.find((s) => s.id === id)?.name ?? m.subject(id);
+  const cls = (id: number) => instance?.classes.find((c) => c.id === id)?.code ?? m.class(id);
   let text: string;
   switch (spec.type) {
-    case "TeacherUnavailable": {
-      const day = dayName(spec.day, "fr").toLowerCase();
-      text = `${teacher(spec.teacher)} n'enseigne pas le ${day}${spec.half_day ? ` ${HALF_DAY[spec.half_day]}` : ""}`;
+    case "TeacherUnavailable":
+      text = m.unavailable(
+        teacher(spec.teacher),
+        m.dayInText(dayName(spec.day, lang)),
+        spec.half_day ? m.halfDay[spec.half_day] : null,
+      );
       break;
-    }
     case "SubjectInMorning":
-      text = `${subject(spec.subject)} le matin`;
+      text = m.inMorning(subject(spec.subject));
       break;
     case "MaxDailyHours":
-      text = `${cls(spec.class)} : au plus ${spec.max} h de ${subject(spec.subject)} par jour`;
+      text = m.maxDaily(cls(spec.class), subject(spec.subject), spec.max);
       break;
     case "TeacherMaxGaps":
-      text = `${teacher(spec.teacher)} : au plus ${spec.max_per_week} heure(s) creuse(s) par semaine`;
+      text = m.maxGaps(teacher(spec.teacher), spec.max_per_week);
       break;
   }
-  return `${text} (${strengthText(spec)})`;
+  const strength = spec.strength.kind === "hard" ? m.hard : m.soft(spec.strength.weight);
+  return `${text} (${strength})`;
 }
 
 /** Short technical form shown under the sentence, as in the mockup. */
-export function constraintCode(instance: Instance | null, spec: ConstraintSpec): string {
+export function constraintCode(instance: Instance | null, spec: ConstraintSpec, lang: Lang = "fr"): string {
+  const m = messages(lang).constraint;
   const teacher = (id: number) => instance?.teachers.find((t) => t.id === id)?.name ?? `#${id}`;
   const subject = (id: number) => instance?.subjects.find((s) => s.id === id)?.name ?? `#${id}`;
-  const strength = spec.strength.kind === "hard" ? "dure" : `souple ${spec.strength.weight}`;
+  const strength = spec.strength.kind === "hard" ? m.codeHard : m.codeSoft(spec.strength.weight);
   switch (spec.type) {
     case "TeacherUnavailable":
-      return `TeacherUnavailable { ${teacher(spec.teacher)}, ${spec.day}${spec.half_day ? `, ${HALF_DAY[spec.half_day]}` : ""}, ${strength} }`;
+      return `TeacherUnavailable { ${teacher(spec.teacher)}, ${spec.day}${spec.half_day ? `, ${m.halfDay[spec.half_day]}` : ""}, ${strength} }`;
     case "SubjectInMorning":
       return `SubjectInMorning { ${subject(spec.subject)}, ${strength} }`;
     case "MaxDailyHours":
-      return `MaxDailyHours { classe #${spec.class}, ${subject(spec.subject)}, ${spec.max} h, ${strength} }`;
+      return `MaxDailyHours { ${m.class(spec.class)}, ${subject(spec.subject)}, ${messages(lang).format.hours(spec.max)}, ${strength} }`;
     case "TeacherMaxGaps":
       return `TeacherMaxGaps { ${teacher(spec.teacher)}, ${spec.max_per_week}, ${strength} }`;
   }
@@ -96,6 +95,11 @@ export class AssistantViewModel {
     makeAutoObservable<AssistantViewModel, "api">(this, { api: false }, { autoBind: true });
   }
 
+  /** Text in the current language. */
+  get m() {
+    return messages(this.lang).assistant;
+  }
+
   private async run(label: AssistantBusy, action: () => Promise<void>): Promise<void> {
     this.busy = label;
     this.error = null;
@@ -103,7 +107,7 @@ export class AssistantViewModel {
     try {
       await action();
     } catch (e) {
-      runInAction(() => (this.error = message(e)));
+      runInAction(() => (this.error = message(e, this.lang)));
     } finally {
       runInAction(() => (this.busy = null));
     }
@@ -133,7 +137,7 @@ export class AssistantViewModel {
   async propose(): Promise<void> {
     const text = this.text.trim();
     if (!text) {
-      this.error = "Écrivez la contrainte, par exemple : « Mme Benani ne peut pas enseigner le mercredi après-midi ».";
+      this.error = this.m.emptyText;
       return;
     }
     await this.run("propose", async () => {
@@ -154,7 +158,7 @@ export class AssistantViewModel {
 
   get proposalCode(): string {
     const c = this.proposal?.constraint;
-    return c ? constraintCode(this.instance, c) : "";
+    return c ? constraintCode(this.instance, c, this.lang) : "";
   }
 
   async confirm(): Promise<void> {
@@ -171,7 +175,7 @@ export class AssistantViewModel {
         this.proposal = null;
         this.text = "";
         this.scenario = null;
-        this.notice = "Contrainte enregistrée. Relancez la résolution pour l'appliquer.";
+        this.notice = this.m.saved;
       });
     });
   }
@@ -202,14 +206,16 @@ export class AssistantViewModel {
   async tryProposal(): Promise<void> {
     const spec = this.proposal?.constraint;
     if (!spec) return;
-    await this.whatIf(`Si l'on ajoute : ${this.proposal?.description ?? constraintCode(this.instance, spec)}`, { add: [spec] });
+    await this.whatIf(this.m.ifAdded(this.proposal?.description ?? constraintCode(this.instance, spec, this.lang)), {
+      add: [spec],
+    });
   }
 
   /** What the timetable would look like without a recorded constraint. */
   async tryWithout(id: number): Promise<void> {
     const c = this.constraints.find((x) => x.id === id);
-    const what = c ? describeConstraint(this.instance, c.spec) : `contrainte #${id}`;
-    await this.whatIf(`Sans : ${what}`, { remove: [id] });
+    const what = c ? describeConstraint(this.instance, c.spec, this.lang) : messages(this.lang).constraint.constraint(id);
+    await this.whatIf(this.m.without(what), { remove: [id] });
   }
 
   /**
@@ -221,11 +227,11 @@ export class AssistantViewModel {
       const asked = await this.api.POST("/api/assistant/what-if", { body: { ...request, lang: this.lang } });
       if (asked.response.status === 503) {
         const result = unwrap(await this.api.POST("/api/what-if", { body: request }));
-        runInAction(() => (this.scenario = scenarioView(title, result, null)));
+        runInAction(() => (this.scenario = scenarioView(title, result, null, this.lang)));
         return;
       }
       const advice = unwrap(asked);
-      runInAction(() => (this.scenario = scenarioView(title, advice.result, advice.summary)));
+      runInAction(() => (this.scenario = scenarioView(title, advice.result, advice.summary, this.lang)));
     });
   }
 
@@ -238,7 +244,7 @@ export class AssistantViewModel {
   get rows() {
     return this.constraints.map((c) => ({
       id: c.id,
-      text: describeConstraint(this.instance, c.spec),
+      text: describeConstraint(this.instance, c.spec, this.lang),
       source: c.source_text ?? null,
       fromAi: c.from_ai,
       hard: c.spec.strength.kind === "hard",
@@ -251,7 +257,7 @@ export class AssistantViewModel {
       if (!r.response.ok) unwrap(r);
       runInAction(() => {
         this.constraints = this.constraints.filter((c) => c.id !== id);
-        this.notice = "Contrainte supprimée. Relancez la résolution pour l'appliquer.";
+        this.notice = this.m.deleted;
       });
     });
   }
@@ -262,16 +268,17 @@ export class AssistantViewModel {
   }
 }
 
-function scenarioView(title: string, result: WhatIfResult, summary: string | null): ScenarioView {
+function scenarioView(title: string, result: WhatIfResult, summary: string | null, lang: Lang): ScenarioView {
+  const m = messages(lang).assistant;
   const figures = result.feasible
     ? result.diff
-      ? diffSummary(result.diff)
-      : "Faisable."
-    : `Infaisable : ${result.conflict?.reason ?? "aucun emploi du temps trouvé"}.`;
+      ? diffSummary(result.diff, lang)
+      : m.feasibleFigures
+    : m.infeasibleFigures(result.conflict?.reason ?? null);
   return { title, feasible: result.feasible, summary: summary ?? figures, figures };
 }
 
-function message(e: unknown): string {
-  if (e instanceof ApiError && e.status === 503) return `Assistant IA indisponible : ${e.message}`;
+function message(e: unknown, lang: Lang): string {
+  if (e instanceof ApiError && e.status === 503) return messages(lang).assistant.unavailable(e.message);
   return e instanceof Error ? e.message : String(e);
 }

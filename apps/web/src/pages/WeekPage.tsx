@@ -4,6 +4,7 @@ import type { AssistantViewModel, Cell, WeekViewModel } from "@edt/viewmodels";
 import { dayName } from "@edt/core";
 import { AssistantPanel } from "../components/AssistantPanel";
 import { Banner } from "../components/Banner";
+import { useT } from "../i18n";
 
 export const WeekPage = observer(function WeekPage({
   vm,
@@ -18,31 +19,33 @@ export const WeekPage = observer(function WeekPage({
     if (!vm.instance && vm.busy !== "load") void vm.load();
   }, [vm]);
 
+  const t = useT();
+  const w = t.week;
   const cls = vm.currentClass;
   const ind = vm.indicators;
   return (
     <>
       <header className="page-header">
         <div>
-          <div className="kicker">Semaine type · Période 1 (7 sept. – 17 oct. 2026)</div>
+          <div className="kicker">{w.kicker}</div>
           <h1>
-            {cls ? `Classe ${cls.code}` : "Semaine type"}
-            {cls && <span className="muted"> · {cls.size} élèves</span>}
+            {cls ? w.classTitle(cls.code) : w.title}
+            {cls && <span className="muted"> · {w.students(cls.size)}</span>}
           </h1>
         </div>
         <div className="actions">
           {vm.exportUrl ? (
             <a className="btn secondary" href={vm.exportUrl} download>
-              Exporter (CSV)
+              {w.exportCsv}
             </a>
           ) : (
             <button className="btn secondary" disabled>
-              Exporter (CSV)
+              {w.exportCsv}
             </button>
           )}
           {vm.version && vm.isDraft && (
             <button className="btn secondary" onClick={vm.validateVersion} disabled={vm.busy !== null}>
-              Valider la version {vm.version.label}
+              {t.common.validateVersion(vm.version.label)}
             </button>
           )}
           <button className="btn primary" onClick={() => vm.solve()} disabled={vm.busy !== null}>
@@ -54,7 +57,7 @@ export const WeekPage = observer(function WeekPage({
       {vm.error && <Banner kind="error" text={vm.error} onClose={vm.dismiss} />}
       {vm.notice && <Banner kind="notice" text={vm.notice} onClose={vm.dismiss} />}
 
-      <div className="chips" role="group" aria-label="Classe affichée">
+      <div className="chips" role="group" aria-label={w.classGroup}>
         {vm.classes.map((c) => (
           <button key={c.id} className="chip" aria-pressed={c.selected} onClick={() => vm.selectClass(c.id)}>
             {c.code}
@@ -63,26 +66,26 @@ export const WeekPage = observer(function WeekPage({
       </div>
 
       <div className="kpis">
-        <Kpi label="Contraintes dures" value={`${ind.hardViolations} violation${ind.hardViolations > 1 ? "s" : ""}`} tone={ind.hardViolations ? "bad" : "good"} />
-        <Kpi label="Pénalités souples" value={ind.softPenalty == null ? "—" : `${ind.softPenalty} points`} />
-        <Kpi label="Moteur" value={`${ind.backend} · ${ind.solveTime}`} />
-        <Kpi label="Version" value={ind.version} />
+        <Kpi label={w.kpiHard} value={w.violations(ind.hardViolations)} tone={ind.hardViolations ? "bad" : "good"} />
+        <Kpi label={w.kpiSoft} value={ind.softPenalty == null ? "—" : w.points(ind.softPenalty)} />
+        <Kpi label={w.kpiEngine} value={`${ind.backend} · ${ind.solveTime}`} />
+        <Kpi label={w.kpiVersion} value={ind.version} />
       </div>
 
       <div className="split">
-        <section className="card grid-card" aria-label="Grille hebdomadaire">
+        <section className="card grid-card" aria-label={w.gridAria}>
           {!vm.version && vm.busy !== "load" ? (
             <div className="empty">
-              <p>Aucun emploi du temps pour l'instant.</p>
+              <p>{w.empty}</p>
               <button className="btn primary" onClick={() => vm.solve()} disabled={vm.busy !== null}>
                 {vm.solveLabel}
               </button>
             </div>
           ) : (
             <div className="week-grid" role="grid" aria-busy={vm.busy !== null}>
-              <div />
-              {vm.days.map((d) => (
-                <div key={d} className="day-head" role="columnheader">
+              <div style={{ gridRow: 1, gridColumn: 1 }} />
+              {vm.days.map((d, i) => (
+                <div key={d} className="day-head" role="columnheader" style={{ gridColumn: i + 2 }}>
                   {dayName(d, vm.lang)}
                 </div>
               ))}
@@ -93,9 +96,10 @@ export const WeekPage = observer(function WeekPage({
           )}
           {vm.moving && (
             <p className="hint" role="status">
-              Choisissez un créneau libre{validatorReady ? " : en vert, aucun conflit ; en rouge, conflit détecté" : ""}.{" "}
+              {w.moveHint}
+              {validatorReady ? w.moveHintColors : ""}.{" "}
               <button className="link" onClick={vm.cancelMove}>
-                Annuler
+                {t.common.cancel}
               </button>
             </p>
           )}
@@ -103,7 +107,7 @@ export const WeekPage = observer(function WeekPage({
 
         <aside className="side">
           <section className="card panel">
-            <h2>Séance sélectionnée</h2>
+            <h2>{w.selected}</h2>
             {vm.selected ? (
               <>
                 <div className="sel-subject">{vm.selected.subject}</div>
@@ -113,31 +117,31 @@ export const WeekPage = observer(function WeekPage({
                   {vm.selected.teacher} · {vm.selected.room}
                 </div>
                 <div className={vm.selected.capacityOk ? "ok" : "bad"}>
-                  {vm.selected.capacityOk ? "Salle compatible" : "Salle trop petite"} : capacité {vm.selected.capacity}{" "}
-                  {vm.selected.capacityOk ? "≥" : "<"} {vm.selected.students} élèves
+                  {vm.selected.capacityOk ? w.roomOk : w.roomSmall} :{" "}
+                  {w.capacity(vm.selected.capacity, vm.selected.capacityOk, vm.selected.students)}
                 </div>
                 <div className="row-actions">
                   <button className="btn soft" onClick={vm.togglePin} disabled={!vm.isDraft || vm.busy !== null}>
-                    {vm.selected.pinned ? "Désépingler" : "Épingler"}
+                    {vm.selected.pinned ? w.unpin : w.pin}
                   </button>
                   <button
                     className="btn soft"
                     onClick={vm.moving ? vm.cancelMove : vm.startMove}
                     disabled={!vm.isDraft || vm.busy !== null}
                   >
-                    {vm.moving ? "Annuler le déplacement" : "Déplacer…"}
+                    {vm.moving ? w.cancelMove : w.move}
                   </button>
                 </div>
-                {!vm.isDraft && <p className="muted small">Version validée : créez une nouvelle version pour modifier.</p>}
+                {!vm.isDraft && <p className="muted small">{w.validatedHint}</p>}
               </>
             ) : (
-              <p className="muted">Cliquez sur une séance de la grille.</p>
+              <p className="muted">{w.clickHint}</p>
             )}
           </section>
 
           {vm.violations.length > 0 && (
             <section className="card panel">
-              <h2>Contraintes non respectées</h2>
+              <h2>{w.violationsTitle}</h2>
               <ul className="violations">
                 {vm.violations.slice(0, 8).map((v, i) => (
                   <li key={i}>{v.type}</li>
@@ -173,6 +177,7 @@ const Row = observer(function Row({
   cells: Cell[];
   rowIndex: number;
 }) {
+  const w = useT().week;
   const gridRow = rowIndex + 2;
   return (
     <>
@@ -193,7 +198,7 @@ const Row = observer(function Row({
             >
               <span className="s-subject">
                 {c.subject}
-                {c.pinned && <span className="pin"> · épinglée</span>}
+                {c.pinned && <span className="pin">{w.pinned}</span>}
               </span>
               <span className="s-meta">
                 {c.teacher} · {c.room}
@@ -208,7 +213,7 @@ const Row = observer(function Row({
               className={`slot target ${c.target ?? ""}`}
               style={{ gridRow, gridColumn }}
               onClick={() => vm.moveTo(c.slot)}
-              aria-label={`Déplacer ici : ${dayName(c.slot.day, vm.lang)} ${time}${c.target === "conflict" ? " (conflit)" : ""}`}
+              aria-label={w.moveHere(`${dayName(c.slot.day, vm.lang)} ${time}`, c.target === "conflict")}
             />
           );
         }

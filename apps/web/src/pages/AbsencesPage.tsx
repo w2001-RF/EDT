@@ -3,8 +3,10 @@ import { useEffect, useState, type FormEvent } from "react";
 import type { AbsencesViewModel } from "@edt/viewmodels";
 import { Banner } from "../components/Banner";
 import { DiffList } from "../components/DiffList";
+import { useT } from "../i18n";
 
 export const AbsencesPage = observer(function AbsencesPage({ vm }: { vm: AbsencesViewModel }) {
+  const a = useT().absences;
   const [declaring, setDeclaring] = useState(false);
 
   useEffect(() => {
@@ -15,12 +17,12 @@ export const AbsencesPage = observer(function AbsencesPage({ vm }: { vm: Absence
     <>
       <header className="page-header">
         <div>
-          <div className="kicker">Réparation du planning</div>
-          <h1>Absences et remplacements</h1>
+          <div className="kicker">{a.kicker}</div>
+          <h1>{a.title}</h1>
         </div>
         <div className="actions">
           <button className="btn primary" onClick={() => setDeclaring(!declaring)} aria-expanded={declaring}>
-            Déclarer une absence
+            {a.declare}
           </button>
         </div>
       </header>
@@ -29,7 +31,7 @@ export const AbsencesPage = observer(function AbsencesPage({ vm }: { vm: Absence
       {declaring && <DeclareForm vm={vm} onDone={() => setDeclaring(false)} />}
 
       <div className="absences-layout">
-        <section aria-label="Absences">
+        <section aria-label={a.listAria}>
           <ul className="absence-list">
             {vm.cards.map((c) => (
               <li key={c.id}>
@@ -49,16 +51,13 @@ export const AbsencesPage = observer(function AbsencesPage({ vm }: { vm: Absence
               </li>
             ))}
           </ul>
-          {vm.cards.length === 0 && !vm.loading && <p className="muted">Aucune absence déclarée.</p>}
-          <p className="muted small privacy">
-            Le motif reste dans l'école : il n'est jamais transmis à l'assistant IA (une absence n'est qu'une
-            indisponibilité anonyme).
-          </p>
+          {vm.cards.length === 0 && !vm.loading && <p className="muted">{a.none}</p>}
+          <p className="muted small privacy">{a.privacy}</p>
         </section>
 
         <section className="card panel" aria-live="polite">
           {!vm.summary ? (
-            <p className="muted">Sélectionnez une absence.</p>
+            <p className="muted">{a.select}</p>
           ) : vm.isLong ? (
             <LongAbsence vm={vm} />
           ) : (
@@ -71,34 +70,34 @@ export const AbsencesPage = observer(function AbsencesPage({ vm }: { vm: Absence
 });
 
 const ShortAbsence = observer(function ShortAbsence({ vm }: { vm: AbsencesViewModel }) {
+  const t = useT();
+  const a = t.absences;
   const s = vm.summary!;
   return (
     <>
       <div className="panel-head">
         <div>
           <h2 className="plain">
-            {s.teacher_name} · {s.sessions} séance{s.sessions > 1 ? "s" : ""} à couvrir
+            {a.toCover(s.teacher_name, s.sessions)}
           </h2>
-          <p className="muted small">
-            Options classées : enseignant qualifié et libre, la charge la plus basse d'abord ; sinon étude surveillée.
-          </p>
+          <p className="muted small">{a.ranked}</p>
         </div>
         {vm.uncovered > 0 && (
           <button className="btn secondary" onClick={vm.autoCover} disabled={vm.busy !== null}>
-            {vm.busy === "auto" ? "Affectation…" : `Tout affecter (${vm.uncovered})`}
+            {vm.busy === "auto" ? a.assigning : a.assignAll(vm.uncovered)}
           </button>
         )}
       </div>
       {s.suggest_period && (
         <p className="small">
-          Absence longue.{" "}
+          {a.longAbsence}{" "}
           <button className="link" onClick={() => vm.setCoverBySession(false)}>
-            Créer plutôt une période avec un vacataire
+            {a.createPeriodInstead}
           </button>
         </p>
       )}
       {vm.sessionRows.length === 0 && (
-        <p className="muted">Aucune séance de cet enseignant pendant les jours de cours de l'absence.</p>
+        <p className="muted">{a.noSessions}</p>
       )}
       <ol className="sessions-to-cover">
         {vm.sessionRows.map((row) => (
@@ -106,7 +105,7 @@ const ShortAbsence = observer(function ShortAbsence({ vm }: { vm: AbsencesViewMo
             <div className="cover-session">
               <span className="date-tag">{row.when}</span>
               <span>{row.what}</span>
-              {row.cover ? <span className="pill ok">{row.cover}</span> : <span className="pill danger">À couvrir</span>}
+              {row.cover ? <span className="pill ok">{row.cover}</span> : <span className="pill danger">{a.toCoverPill}</span>}
             </div>
             <ul className="cover-options">
               {row.options.map((o) => (
@@ -120,7 +119,7 @@ const ShortAbsence = observer(function ShortAbsence({ vm }: { vm: AbsencesViewMo
                     onClick={() => void vm.assign(row.session, o.option.cover)}
                     disabled={o.assigned || vm.busy !== null}
                   >
-                    {o.assigned ? "Affecté" : "Affecter"}
+                    {o.assigned ? a.assigned : a.assign}
                   </button>
                 </li>
               ))}
@@ -128,11 +127,11 @@ const ShortAbsence = observer(function ShortAbsence({ vm }: { vm: AbsencesViewMo
           </li>
         ))}
       </ol>
-      <section className="assistant-block" aria-label="Recommandation de l'assistant IA">
+      <section className="assistant-block" aria-label={a.adviceTitle}>
         <div className="panel-head">
-          <h3>Recommandation de l'assistant IA</h3>
+          <h3>{a.adviceTitle}</h3>
           <button className="btn soft small" onClick={() => void vm.askAdvice()} disabled={vm.busy !== null}>
-            {vm.busy === "advice" ? "Analyse…" : vm.advice ? "Actualiser" : "Demander"}
+            {vm.busy === "advice" ? t.common.analysing : vm.advice ? a.refresh : a.ask}
           </button>
         </div>
         {vm.advice ? (
@@ -140,14 +139,14 @@ const ShortAbsence = observer(function ShortAbsence({ vm }: { vm: AbsencesViewMo
             <p>{vm.advice.summary}</p>
             {vm.notifications.length > 0 && (
               <>
-                <h4 className="small">Messages à envoyer (brouillons)</h4>
+                <h4 className="small">{a.drafts}</h4>
                 <ul className="notifications">
                   {vm.notifications.map((n, i) => (
                     <li key={i}>
                       <strong>{n.teacher}</strong>
                       <p>{n.message}</p>
                       <button className="btn ghost small" onClick={() => void navigator.clipboard?.writeText(n.message)}>
-                        Copier
+                        {a.copy}
                       </button>
                     </li>
                   ))}
@@ -156,7 +155,7 @@ const ShortAbsence = observer(function ShortAbsence({ vm }: { vm: AbsencesViewMo
             )}
           </>
         ) : (
-          <p className="muted small">L'assistant ne reçoit ni le motif de l'absence ni aucune donnée personnelle des élèves.</p>
+          <p className="muted small">{a.adviceNote}</p>
         )}
       </section>
     </>
@@ -164,16 +163,15 @@ const ShortAbsence = observer(function ShortAbsence({ vm }: { vm: AbsencesViewMo
 });
 
 const LongAbsence = observer(function LongAbsence({ vm }: { vm: AbsencesViewModel }) {
+  const t = useT();
+  const a = t.absences;
   const s = vm.summary!;
   const plan = vm.detail?.period;
   if (!plan) {
     return (
       <>
-        <h2 className="plain">{s.teacher_name} · absence longue</h2>
-        <p>
-          Une nouvelle période est créée pour ces dates : un vacataire reprend les {s.sessions} séances, puis le moteur
-          re-résout la semaine en épinglant tout le reste. Vous relisez le diff avant de valider.
-        </p>
+        <h2 className="plain">{a.longTitle(s.teacher_name)}</h2>
+        <p>{a.longExplain(s.sessions)}</p>
         <form
           className="inline-form"
           onSubmit={(e) => {
@@ -182,16 +180,16 @@ const LongAbsence = observer(function LongAbsence({ vm }: { vm: AbsencesViewMode
           }}
         >
           <label>
-            Vacataire
+            {a.substitute}
             <input value={vm.substituteName} onChange={(e) => vm.setSubstituteName(e.target.value)} required />
           </label>
           <button className="btn primary" disabled={vm.busy !== null}>
-            {vm.busy === "period" ? "Résolution…" : "Créer la période et re-résoudre"}
+            {vm.busy === "period" ? t.common.solving : a.createPeriod}
           </button>
         </form>
         <p className="small">
           <button className="link" onClick={() => vm.setCoverBySession(true)}>
-            Couvrir plutôt séance par séance
+            {a.coverBySession}
           </button>
         </p>
       </>
@@ -203,41 +201,35 @@ const LongAbsence = observer(function LongAbsence({ vm }: { vm: AbsencesViewMode
       <div className="panel-head">
         <div>
           <h2 className="plain">
-            Période {plan.version.label} · {vm.teacherName(plan.substitute)} remplace {s.teacher_name}
+            {a.periodTitle(plan.version.label, vm.teacherName(plan.substitute), s.teacher_name)}
           </h2>
-          <p className="muted small">Du {vm.periodDates}</p>
+          <p className="muted small">{a.from(vm.periodDates)}</p>
         </div>
-        <span className={`pill ${validated ? "ok" : "info"}`}>{validated ? "Validée" : "Brouillon"}</span>
+        <span className={`pill ${validated ? "ok" : "info"}`}>{validated ? t.common.validated : t.common.draft}</span>
       </div>
       <div className="kpis three">
-        <Kpi label="Séances déplacées" value={plan.diff.moved} />
-        <Kpi label="Enseignant changé" value={plan.diff.teacher_changed} />
-        <Kpi label="Séances inchangées" value={plan.diff.unchanged} />
+        <Kpi label={a.kpiMoved} value={plan.diff.moved} />
+        <Kpi label={a.kpiTeacherChanged} value={plan.diff.teacher_changed} />
+        <Kpi label={a.kpiUnchanged} value={plan.diff.unchanged} />
       </div>
-      {plan.strategy && <p className="small">{STRATEGY[plan.strategy]}</p>}
-      <h3 className="plain">Extrait du diff</h3>
+      {plan.strategy && <p className="small">{a.strategy[plan.strategy]}</p>}
+      <h3 className="plain">{a.diffExtract}</h3>
       <DiffList lines={vm.diffPreview} />
       <div className="row-actions">
         {!validated && (
           <button className="btn primary" onClick={vm.validatePeriod} disabled={vm.busy !== null}>
-            Valider la version {plan.version.label}
+            {t.common.validateVersion(plan.version.label)}
           </button>
         )}
         {vm.allDiffLines.length > vm.diffPreview.length || vm.showFullDiff ? (
           <button className="btn secondary" onClick={vm.toggleFullDiff}>
-            {vm.showFullDiff ? "Réduire le diff" : `Voir tout le diff (${plan.diff.changes.length} séances)`}
+            {vm.showFullDiff ? a.reduceDiff : a.fullDiff(plan.diff.changes.length)}
           </button>
         ) : null}
       </div>
     </>
   );
 });
-
-const STRATEGY: Record<string, string> = {
-  same_slots: "Le vacataire reprend exactement les créneaux : aucune séance ne bouge.",
-  moved_absent_lessons: "Seules les séances de l'enseignant absent ont bougé ; tout le reste est resté épinglé.",
-  minimal_change: "D'autres séances ont dû bouger : le moteur a minimisé le nombre de changements.",
-};
 
 function Kpi({ label, value }: { label: string; value: number }) {
   return (
@@ -249,6 +241,8 @@ function Kpi({ label, value }: { label: string; value: number }) {
 }
 
 const DeclareForm = observer(function DeclareForm({ vm, onDone }: { vm: AbsencesViewModel; onDone: () => void }) {
+  const t = useT();
+  const a = t.absences;
   const [teacher, setTeacher] = useState<number | "">("");
   const [first, setFirst] = useState("");
   const [last, setLast] = useState("");
@@ -262,11 +256,11 @@ const DeclareForm = observer(function DeclareForm({ vm, onDone }: { vm: Absences
   }
 
   return (
-    <form className="card panel declare-form" onSubmit={submit} aria-label="Déclarer une absence">
+    <form className="card panel declare-form" onSubmit={submit} aria-label={a.declare}>
       <label>
-        Enseignant
+        {a.teacher}
         <select value={teacher} onChange={(e) => setTeacher(e.target.value ? Number(e.target.value) : "")} required>
-          <option value="">Choisir…</option>
+          <option value="">{a.choose}</option>
           {vm.instance?.teachers.map((t) => (
             <option key={t.id} value={t.id}>
               {t.name}
@@ -275,23 +269,23 @@ const DeclareForm = observer(function DeclareForm({ vm, onDone }: { vm: Absences
         </select>
       </label>
       <label>
-        Du
+        {a.fromDate}
         <input type="date" value={first} onChange={(e) => setFirst(e.target.value)} required />
       </label>
       <label>
-        Au (inclus)
+        {a.toDate}
         <input type="date" value={last} min={first} onChange={(e) => setLast(e.target.value)} />
       </label>
       <label className="grow">
-        Motif (interne, jamais transmis à l'IA)
-        <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Formation, événement familial…" />
+        {a.reason}
+        <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder={a.reasonPlaceholder} />
       </label>
       <div className="row-actions">
         <button className="btn primary" disabled={vm.busy !== null}>
-          Déclarer
+          {a.submit}
         </button>
         <button type="button" className="btn ghost" onClick={onDone}>
-          Annuler
+          {t.common.cancel}
         </button>
       </div>
     </form>

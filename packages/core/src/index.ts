@@ -1,19 +1,15 @@
 // Client-side model helpers shared by web and mobile. Pure functions, no UI.
 // Business rules live in Rust; this file only formats and describes data.
 import type { DayKind, Slot, Weekday, Schemas } from "@edt/api-client";
+import { messages, type Lang } from "./i18n";
 
-export type Lang = "fr" | "ar";
+export * from "./i18n";
 export type SlotGrid = Schemas["SlotGrid"];
 
 export const WEEKDAYS: Weekday[] = ["MON", "TUE", "WED", "THU", "FRI", "SAT"];
 
-const DAY_NAMES: Record<Lang, string[]> = {
-  fr: ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"],
-  ar: ["الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"],
-};
-
 export function dayName(day: Weekday, lang: Lang = "fr"): string {
-  return DAY_NAMES[lang][WEEKDAYS.indexOf(day)] ?? day;
+  return messages(lang).format.days[WEEKDAYS.indexOf(day)] ?? day;
 }
 
 /** Same grid as the Rust default (`SlotGrid::ecole_plus`), used until the instance is loaded. */
@@ -70,7 +66,7 @@ export function subjectColor(subjectId: number): { background: string; color: st
   return { background, color };
 }
 
-/** Annual timeline colours and labels (legend of "Calendrier annuel"). */
+/** Annual timeline colours (legend of "Calendrier annuel"); labels in French, see `dayKindLabel`. */
 export const DAY_KINDS: Record<DayKind, { label: string; background: string; dashed?: boolean }> = {
   teaching: { label: "Cours", background: "#D3DAF4" },
   staggered_start: { label: "Rentrée échelonnée", background: "#F7B9BE" },
@@ -83,34 +79,35 @@ export const DAY_KINDS: Record<DayKind, { label: string; background: string; das
   outside_year: { label: "Hors année", background: "#F4F4F2" },
 };
 
-const MONTHS_FR = ["Janv.", "Févr.", "Mars", "Avr.", "Mai", "Juin", "Juil.", "Août", "Sept.", "Oct.", "Nov.", "Déc."];
-
-export function monthLabel(year: number, month0: number): string {
-  return `${MONTHS_FR[month0]} ${year}`;
+export function dayKindLabel(kind: DayKind, lang: Lang = "fr"): string {
+  return messages(lang).dayKinds[kind];
 }
 
-export function formatDuration(ms: number | null | undefined): string {
+export function monthLabel(year: number, month0: number, lang: Lang = "fr"): string {
+  return `${messages(lang).format.months[month0]} ${year}`;
+}
+
+export function formatDuration(ms: number | null | undefined, lang: Lang = "fr"): string {
+  const f = messages(lang).format;
   if (ms == null) return "—";
-  if (ms < 1000) return `${ms} ms`;
+  if (ms < 1000) return f.ms(ms);
   const s = Math.round(ms / 1000);
-  return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`;
+  return s < 60 ? f.seconds(s) : f.minutes(Math.floor(s / 60), s % 60);
 }
 
-export function formatHours(minutes: number): string {
-  return `${Math.round(minutes / 60)} h`;
+export function formatHours(minutes: number, lang: Lang = "fr"): string {
+  return messages(lang).format.hours(Math.round(minutes / 60));
 }
-
-const WEEKDAYS_SHORT = ["Dim.", "Lun.", "Mar.", "Mer.", "Jeu.", "Ven.", "Sam."];
-const MONTHS_SHORT = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
 
 function parseIso(iso: string): Date {
   return new Date(`${iso}T00:00:00Z`);
 }
 
 /** "Lun. 14 sept." (or "Lun. 14 sept. 2026") from an ISO date (`2026-09-14`). */
-export function formatDate(iso: string, withYear = false): string {
+export function formatDate(iso: string, withYear = false, lang: Lang = "fr"): string {
+  const f = messages(lang).format;
   const d = parseIso(iso);
-  const s = `${WEEKDAYS_SHORT[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS_SHORT[d.getUTCMonth()]}`;
+  const s = `${f.weekdaysShort[d.getUTCDay()]} ${d.getUTCDate()} ${f.monthsShort[d.getUTCMonth()]}`;
   return withYear ? `${s} ${d.getUTCFullYear()}` : s;
 }
 
@@ -120,14 +117,16 @@ export function daysBetween(first: string, last: string): number {
 }
 
 /** "2 jours", "14 semaines" (whole weeks only), "1 jour". */
-export function formatSpan(first: string, last: string): string {
+export function formatSpan(first: string, last: string, lang: Lang = "fr"): string {
+  const f = messages(lang).format;
   const days = daysBetween(first, last);
-  if (days >= 14 && days % 7 === 0) return `${days / 7} semaines`;
-  return days === 1 ? "1 jour" : `${days} jours`;
+  if (days >= 14 && days % 7 === 0) return f.weeks(days / 7);
+  return f.days_(days);
 }
 
 /** Signed gap in hours: "−12 h", "+3 h", "0 h". */
-export function formatGap(minutes: number): string {
+export function formatGap(minutes: number, lang: Lang = "fr"): string {
+  const f = messages(lang).format;
   const h = Math.round(minutes / 60);
-  return h === 0 ? "0 h" : `${h > 0 ? "−" : "+"}${Math.abs(h)} h`;
+  return h === 0 ? f.hours(0) : f.signedHours(`${h > 0 ? "−" : "+"}${Math.abs(h)}`);
 }

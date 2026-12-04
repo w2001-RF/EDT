@@ -1,6 +1,6 @@
 // ViewModel of the application shell: navigation and language.
 import { makeAutoObservable } from "mobx";
-import type { Lang } from "@edt/core";
+import { isLang, messages, type Lang } from "@edt/core";
 
 export type Route =
   | "dashboard"
@@ -13,16 +13,16 @@ export type Route =
   | "constraints"
   | "versions";
 
-export const NAV: { route: Route; label: string; ready: boolean }[] = [
-  { route: "dashboard", label: "Tableau de bord", ready: false },
-  { route: "week", label: "Semaine type", ready: true },
-  { route: "calendar", label: "Calendrier annuel", ready: true },
-  { route: "absences", label: "Absences et remplacements", ready: true },
-  { route: "teachers", label: "Enseignants", ready: false },
-  { route: "rooms", label: "Salles et terrains", ready: false },
-  { route: "classes", label: "Classes et effectifs", ready: false },
-  { route: "constraints", label: "Contraintes", ready: true },
-  { route: "versions", label: "Versions", ready: true },
+export const NAV: { route: Route; ready: boolean }[] = [
+  { route: "dashboard", ready: false },
+  { route: "week", ready: true },
+  { route: "calendar", ready: true },
+  { route: "absences", ready: true },
+  { route: "teachers", ready: false },
+  { route: "rooms", ready: false },
+  { route: "classes", ready: false },
+  { route: "constraints", ready: true },
+  { route: "versions", ready: true },
 ];
 
 export class ShellViewModel {
@@ -30,8 +30,9 @@ export class ShellViewModel {
   lang: Lang = "fr";
   menuOpen = false;
 
-  constructor(initial?: string) {
+  constructor(initial?: string, lang?: string | null) {
     if (initial && NAV.some((n) => n.route === initial)) this.route = initial as Route;
+    if (isLang(lang)) this.lang = lang;
     makeAutoObservable(this, {}, { autoBind: true });
   }
 
@@ -48,7 +49,17 @@ export class ShellViewModel {
     this.menuOpen = !this.menuOpen;
   }
 
+  /** Menu entries in the current language. */
+  get nav(): { route: Route; label: string; ready: boolean }[] {
+    const m = messages(this.lang).nav;
+    return NAV.map((n) => ({ ...n, label: m[n.route] }));
+  }
+
   get title(): string {
-    return NAV.find((n) => n.route === this.route)?.label ?? "";
+    return messages(this.lang).nav[this.route];
+  }
+
+  get dir(): "ltr" | "rtl" {
+    return messages(this.lang).dir;
   }
 }

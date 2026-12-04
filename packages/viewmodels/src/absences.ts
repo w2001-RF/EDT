@@ -14,14 +14,18 @@ import {
   type SubstituteAdvice,
   type SessionCover,
 } from "@edt/api-client";
-import { DEFAULT_GRID, formatDate, formatSpan, slotEnd, slotStart } from "@edt/core";
+import { DEFAULT_GRID, formatDate, formatSpan, messages, slotEnd, slotStart } from "@edt/core";
 import { diffLines, diffSummary, type DiffLine } from "./diff";
 
-export const ABSENCE_STATUS: Record<AbsenceStatus, { label: string; tone: "danger" | "info" | "ok" }> = {
-  to_cover: { label: "À couvrir", tone: "danger" },
-  period_created: { label: "Période créée", tone: "info" },
-  covered: { label: "Couverte", tone: "ok" },
+export const ABSENCE_STATUS_TONE: Record<AbsenceStatus, "danger" | "info" | "ok"> = {
+  to_cover: "danger",
+  period_created: "info",
+  covered: "ok",
 };
+
+export function absenceStatus(status: AbsenceStatus, lang: Lang = "fr"): { label: string; tone: "danger" | "info" | "ok" } {
+  return { label: messages(lang).absences.status[status], tone: ABSENCE_STATUS_TONE[status] };
+}
 
 /** Lines of the diff shown before "Voir tout le diff". */
 export const DIFF_PREVIEW = 6;
@@ -70,9 +74,19 @@ export class AbsencesViewModel {
   coverBySession = false;
   /** Recommendation of the AI assistant on the covers (the reason is never sent). */
   advice: SubstituteAdvice | null = null;
+  lang: Lang = "fr";
 
   constructor(private readonly api: ApiClient) {
     makeAutoObservable<AbsencesViewModel, "api">(this, { api: false }, { autoBind: true });
+  }
+
+  setLang(lang: Lang): void {
+    this.lang = lang;
+  }
+
+  /** Text in the current language. */
+  get m() {
+    return messages(this.lang).absences;
   }
 
   private async run(label: string, action: () => Promise<void>): Promise<void> {
@@ -116,7 +130,7 @@ export class AbsencesViewModel {
     const i = this.absences.findIndex((a) => a.id === detail.summary.id);
     if (i >= 0) this.absences[i] = detail.summary;
     else this.absences.unshift(detail.summary);
-    this.substituteName ||= `Vacataire (${detail.summary.teacher_name})`;
+    this.substituteName ||= this.m.substituteDefault(detail.summary.teacher_name);
   }
 
   async select(id: number): Promise<void> {
@@ -139,7 +153,7 @@ export class AbsencesViewModel {
       );
       runInAction(() => {
         this.show(detail);
-        this.notice = `Affecté : ${this.coverLabel(cover)}.`;
+        this.notice = this.m.assignedNotice(this.coverLabel(cover));
       });
     });
   }
@@ -151,7 +165,7 @@ export class AbsencesViewModel {
       const detail = unwrap(await this.api.POST("/api/absences/{id}/auto-cover", { params: { path: { id } } }));
       runInAction(() => {
         this.show(detail);
-        this.notice = `${detail.summary.covered} / ${detail.summary.sessions} séance(s) couverte(s).`;
+        this.notice = this.m.coveredNotice(detail.summary.covered, detail.summary.sessions);
       });
     });
   }
@@ -166,7 +180,7 @@ export class AbsencesViewModel {
     const name = this.substituteName.trim();
     if (id == null) return;
     if (!name) {
-      this.error = "Indiquez le nom du vacataire.";
+      this.error = this.m.needSubstitute;
       return;
     }
     await this.run("period", async () => {
@@ -178,7 +192,7 @@ export class AbsencesViewModel {
       );
       runInAction(() => {
         this.show(detail);
-        this.notice = `Version ${detail.period?.version.label ?? ""} créée (brouillon) : relisez le diff puis validez-la.`;
+        this.notice = this.m.periodCreated(detail.period?.version.label ?? "");
       });
     });
   }
@@ -191,7 +205,7 @@ export class AbsencesViewModel {
     await this.run("validate", async () => {
       unwrap(await this.api.POST("/api/timetables/{id}/validate", { params: { path: { id: version.id } } }));
       await this.fetchDetail(id);
-      runInAction(() => (this.notice = `${version.label} validée : elle s'applique du ${this.periodDates}.`));
+      runInAction(() => (this.notice = this.m.periodValidated(version.label, this.periodDates)));
     });
   }
 
@@ -202,14 +216,14 @@ export class AbsencesViewModel {
       runInAction(() => {
         this.substituteName = "";
         this.show(detail);
-        this.notice = "Absence déclarée.";
+        this.notice = this.m.declared;
       });
       ok = true;
     });
     return ok;
   }
 
-  async askAdvice(lang: Lang = "fr"): Promise<void> {
+  async askAdvice(lang: Lang = this.lang): Promise<void> {
     const id = this.selectedId;
     if (id == null) return;
     await this.run("advice", async () => {
@@ -241,17 +255,22 @@ export class AbsencesViewModel {
 
   coverLabel(cover: Cover): string {
     if (cover.kind === "teacher") return this.teacherName(cover.teacher);
-    return cover.supervisor != null ? `Étude surveillée (${this.teacherName(cover.supervisor)})` : "Étude surveillée";
+    return cover.supervisor != null ? this.m.studyWith(this.teacherName(cover.supervisor)) : this.m.study;
   }
 
   get cards(): AbsenceCard[] {
+    const lang = this.lang;
+    const arrow = messages(lang).arrow;
     return this.absences.map((a) => ({
       id: a.id,
       teacher: a.teacher_name,
-      detail: [a.reason, formatSpan(a.first, a.last)].filter(Boolean).join(" · "),
-      dates: a.first === a.last ? formatDate(a.first, true) : `${formatDate(a.first)} → ${formatDate(a.last, true)}`,
-      status: ABSENCE_STATUS[a.status],
-      progress: a.status === "period_created" ? "Nouvelle période" : `${a.covered} / ${a.sessions} séance(s) couverte(s)`,
+      detail: [a.reason, formatSpan(a.first, a.last, lang)].filter(Boolean).join(" · "),
+      dates:
+        a.first === a.last
+          ? formatDate(a.first, true, lang)
+          : `${formatDate(a.first, false, lang)} ${arrow} ${formatDate(a.last, true, lang)}`,
+      status: absenceStatus(a.status, lang),
+      progress: a.status === "period_created" ? this.m.newPeriod : this.m.progress(a.covered, a.sessions),
       selected: a.id === this.selectedId,
     }));
   }
@@ -282,7 +301,7 @@ export class AbsencesViewModel {
       return {
         key: `${s.date}-${s.lesson}`,
         session: s,
-        when: `${formatDate(s.date)} · ${slotStart(grid, s.start.index)} – ${slotEnd(grid, s.start.index, s.duration)}`,
+        when: `${formatDate(s.date, false, this.lang)} · ${slotStart(grid, s.start.index)} – ${slotEnd(grid, s.start.index, s.duration)}`,
         what: `${cls} · ${subject}`,
         cover: s.cover ? this.coverLabel(s.cover) : null,
         options: s.options.map((o, i) => ({
@@ -290,9 +309,7 @@ export class AbsencesViewModel {
           option: o,
           label: this.coverLabel(o.cover),
           detail:
-            o.cover.kind === "teacher"
-              ? `Qualifié · libre · ${o.week_hours} h / ${o.max_weekly_hours} h cette semaine`
-              : "La classe est encadrée ; la séance n'est pas rattrapée",
+            o.cover.kind === "teacher" ? this.m.optionTeacher(o.week_hours, o.max_weekly_hours) : this.m.optionStudy,
           assigned: same(o.cover),
         })),
       };
@@ -301,17 +318,17 @@ export class AbsencesViewModel {
 
   get periodDates(): string {
     const p = this.detail?.period?.version.period;
-    return p ? `${formatDate(p.first, true)} au ${formatDate(p.last, true)}` : "";
+    return p ? this.m.dateRange(formatDate(p.first, true, this.lang), formatDate(p.last, true, this.lang)) : "";
   }
 
   get periodSummary(): string {
     const d = this.detail?.period?.diff;
-    return d ? diffSummary(d) : "";
+    return d ? diffSummary(d, this.lang) : "";
   }
 
   get allDiffLines(): DiffLine[] {
     const d = this.detail?.period?.diff;
-    return d && this.instance ? diffLines(this.instance, d) : [];
+    return d && this.instance ? diffLines(this.instance, d, this.lang) : [];
   }
 
   get diffPreview(): DiffLine[] {

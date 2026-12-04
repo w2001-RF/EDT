@@ -3,15 +3,10 @@ import { useEffect, useState, type FormEvent } from "react";
 import { DAY_KINDS } from "@edt/core";
 import type { CalendarViewModel } from "@edt/viewmodels";
 import { Banner } from "../components/Banner";
-
-const STAGGERED: [string, string, boolean][] = [
-  ["JEU 27 AOÛT", "Personnel administratif et éducatif", false],
-  ["JEU 3 SEPT.", "Maternelle et primaire", false],
-  ["VEN 4 SEPT.", "Collège (1re, 2e et 3e année)", false],
-  ["LUN 7 SEPT.", "Début des cours, cérémonie d'ouverture", true],
-];
+import { useT } from "../i18n";
 
 export const CalendarPage = observer(function CalendarPage({ vm }: { vm: CalendarViewModel }) {
+  const c = useT().calendar;
   const [adding, setAdding] = useState(false);
   useEffect(() => {
     if (!vm.calendar && !vm.loading) void vm.load();
@@ -21,13 +16,13 @@ export const CalendarPage = observer(function CalendarPage({ vm }: { vm: Calenda
     <>
       <header className="page-header">
         <div>
-          <div className="kicker">Sources : décision ministérielle 047.26 + calendrier interne École Plus</div>
-          <h1>Calendrier annuel 2026-2027</h1>
+          <div className="kicker">{c.kicker}</div>
+          <h1>{c.title}</h1>
         </div>
         <div className="actions">
-          <span className="muted">{vm.teachingDays} jours de cours</span>
+          <span className="muted">{c.teachingDays(vm.teachingDays)}</span>
           <button className="btn secondary" onClick={() => setAdding(!adding)} aria-expanded={adding}>
-            Ajouter un jour exceptionnel
+            {c.addDay}
           </button>
         </div>
       </header>
@@ -35,7 +30,7 @@ export const CalendarPage = observer(function CalendarPage({ vm }: { vm: Calenda
       {vm.notice && <Banner kind="notice" text={vm.notice} onClose={() => (vm.notice = null)} />}
       {adding && <ExceptionalDayForm vm={vm} onDone={() => setAdding(false)} />}
 
-      <ul className="legend" aria-label="Légende">
+      <ul className="legend" aria-label={c.legend}>
         {vm.legend.map((l) => (
           <li key={l.kind}>
             <span className={`swatch${l.dashed ? " dashed" : ""}`} style={{ background: l.background }} />
@@ -44,7 +39,7 @@ export const CalendarPage = observer(function CalendarPage({ vm }: { vm: Calenda
         ))}
       </ul>
 
-      <section className="card timeline-card" aria-label="Année scolaire">
+      <section className="card timeline-card" aria-label={c.yearAria}>
         <div className="timeline">
           <div className="tl-row tl-head">
             <div />
@@ -75,34 +70,34 @@ export const CalendarPage = observer(function CalendarPage({ vm }: { vm: Calenda
 
       <div className="split">
         <section className="card panel wide">
-          <h2 className="plain">Volume annuel</h2>
-          <div className="chips" role="group" aria-label="Classe">
-            {vm.instance?.classes.map((c) => (
-              <button key={c.id} className="chip" aria-pressed={c.id === vm.classId} onClick={() => vm.selectClass(c.id)}>
-                {c.code}
+          <h2 className="plain">{c.volume}</h2>
+          <div className="chips" role="group" aria-label={c.classAria}>
+            {vm.instance?.classes.map((k) => (
+              <button key={k.id} className="chip" aria-pressed={k.id === vm.classId} onClick={() => vm.selectClass(k.id)}>
+                {k.code}
               </button>
             ))}
           </div>
           {vm.volumes.length === 0 ? (
-            <p className="muted">Générez une semaine type pour calculer les volumes annuels.</p>
+            <p className="muted">{c.noVolumes}</p>
           ) : (
             <table className="table">
               <thead>
                 <tr>
-                  <th>Matière</th>
-                  <th>Cible</th>
-                  <th>Planifié</th>
-                  <th>Écart</th>
-                  <th>Cause</th>
+                  <th>{c.colSubject}</th>
+                  <th>{c.colTarget}</th>
+                  <th>{c.colPlanned}</th>
+                  <th>{c.colGap}</th>
+                  <th>{c.colCause}</th>
                 </tr>
               </thead>
               <tbody>
                 {vm.volumes.map((v) => (
                   <tr key={v.subject}>
                     <td>{v.subject}</td>
-                    <td>{v.target}</td>
-                    <td>{v.planned}</td>
-                    <td className={v.short ? "bad" : "ok"}>{v.gap}</td>
+                    <td className="num">{v.target}</td>
+                    <td className="num">{v.planned}</td>
+                    <td className={`num ${v.short ? "bad" : "ok"}`}>{v.gap}</td>
                     <td className="small">{v.causes || "—"}</td>
                   </tr>
                 ))}
@@ -110,30 +105,29 @@ export const CalendarPage = observer(function CalendarPage({ vm }: { vm: Calenda
             </table>
           )}
           <p className="muted small">
-            Cible : volume de la semaine type sur toutes les semaines de cours, en attendant les grilles horaires
-            officielles (AREF).
-            {vm.periodVersions > 0 && ` ${vm.periodVersions} période(s) de remplacement prise(s) en compte.`}
+            {c.targetNote}
+            {vm.periodVersions > 0 && c.periodsCounted(vm.periodVersions)}
           </p>
         </section>
 
         <section className="card panel">
-          <h2 className="brand-h">Rentrée École Plus</h2>
+          <h2 className="brand-h">{c.rentree}</h2>
           <ul className="staggered">
-            {STAGGERED.map(([date, who, start]) => (
+            {c.staggered.map(([date, who, start]) => (
               <li key={date}>
                 <span className={`date-tag${start ? " navy" : ""}`}>{date}</span>
                 {who}
               </li>
             ))}
           </ul>
-          <h2 className="brand-h">Fêtes à confirmer</h2>
-          <p className="small">Dates lunaires stockées à ±1 jour. À la confirmation, la semaine concernée est replanifiée.</p>
+          <h2 className="brand-h">{c.toConfirm}</h2>
+          <p className="small">{c.lunarNote}</p>
           <ul className="provisional">
             {vm.provisional.map((p) => (
               <ConfirmHoliday key={p.label} vm={vm} label={p.label} dates={p.dates} />
             ))}
           </ul>
-          {vm.provisional.length === 0 && <p className="muted small">Toutes les fêtes sont confirmées.</p>}
+          {vm.provisional.length === 0 && <p className="muted small">{c.allConfirmed}</p>}
         </section>
       </div>
     </>
@@ -149,20 +143,25 @@ const ConfirmHoliday = observer(function ConfirmHoliday({
   label: string;
   dates: string;
 }) {
+  const t = useT();
+  const c = t.calendar;
   const [shift, setShift] = useState(0);
   return (
     <li>
       <span>
-        {label} <span className="muted">~{dates}</span>
+        {label}{" "}
+        <bdi className="muted" dir="ltr">
+          ~{dates}
+        </bdi>
       </span>
       <span className="confirm">
-        <select value={shift} onChange={(e) => setShift(Number(e.target.value))} aria-label={`Décalage officiel de ${label}`}>
-          <option value={-1}>la veille</option>
-          <option value={0}>à la date prévue</option>
-          <option value={1}>le lendemain</option>
+        <select value={shift} onChange={(e) => setShift(Number(e.target.value))} aria-label={c.shiftAria(label)}>
+          <option value={-1}>{c.dayBefore}</option>
+          <option value={0}>{c.onDate}</option>
+          <option value={1}>{c.dayAfter}</option>
         </select>
         <button className="btn small secondary" onClick={() => void vm.confirmHoliday(label, shift)} disabled={vm.busy}>
-          Confirmer
+          {t.common.confirm}
         </button>
       </span>
     </li>
@@ -176,6 +175,8 @@ const ExceptionalDayForm = observer(function ExceptionalDayForm({
   vm: CalendarViewModel;
   onDone: () => void;
 }) {
+  const t = useT();
+  const c = t.calendar;
   const [date, setDate] = useState("");
   const [label, setLabel] = useState("");
   async function submit(e: FormEvent) {
@@ -183,9 +184,9 @@ const ExceptionalDayForm = observer(function ExceptionalDayForm({
     if (await vm.addExceptionalDay(date, label.trim())) onDone();
   }
   return (
-    <form className="card panel declare-form" onSubmit={submit} aria-label="Ajouter un jour exceptionnel">
+    <form className="card panel declare-form" onSubmit={submit} aria-label={c.addDay}>
       <label>
-        Date
+        {c.date}
         <input
           type="date"
           value={date}
@@ -196,15 +197,15 @@ const ExceptionalDayForm = observer(function ExceptionalDayForm({
         />
       </label>
       <label className="grow">
-        Libellé
-        <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Journée pédagogique" required />
+        {c.label}
+        <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder={c.labelPlaceholder} required />
       </label>
       <div className="row-actions">
         <button className="btn primary" disabled={vm.busy}>
-          Ajouter
+          {c.add}
         </button>
         <button type="button" className="btn ghost" onClick={onDone}>
-          Annuler
+          {t.common.cancel}
         </button>
       </div>
     </form>
