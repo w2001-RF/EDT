@@ -1,13 +1,58 @@
 [package]
 name = "edt-desktop"
-description = "Desktop app: Slint views and Rust ViewModels"
+description = "Desktop app: Slint views and Rust ViewModels, standalone (SQLite) or connected to the school's server"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 
-[dependencies]
-edt-application.workspace = true
+[[bin]]
+name = "edt-desktop"
+path = "src/main.rs"
 
-[lints]
-workspace = true
+[dependencies]
+edt-domain.workspace = true
+edt-application.workspace = true
+edt-persistence.workspace = true
+edt-solver.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+async-trait = "0.1"
+figment = { version = "0.10", features = ["toml", "env"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["json", "query", "native-tls"] }
+rfd = "0.18"
+slint = "1.19"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "fs"] }
+
+[build-dependencies]
+slint-build = "1.19"
+
+[dev-dependencies]
+edt-api.path = "../edt-api"
+axum = "0.8"
+chrono.workspace = true
+edt-cache.workspace = true
+figment = { version = "0.10", features = ["toml", "env", "test"] }
+
+# Workspace lints, except `unsafe_code` is `deny` instead of `forbid`: the
+# code Slint generates opts out locally with `#[allow(unsafe_code)]`, which
+# `forbid` would refuse. Our own code still cannot use `unsafe`.
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+# Installers (`cargo packager --release -p edt-desktop`): .msi/.exe on
+# Windows, .app/.dmg on macOS, .deb/.AppImage on Linux. Built in CI, one
+# machine per OS.
+[package.metadata.packager]
+product-name = "EDT École Plus"
+identifier = "ma.ecoleplus.edt"
+category = "Education"
+description = "Emplois du temps de l'école, hors ligne ou connecté au serveur"
+before-packaging-command = "cargo build --release -p edt-desktop"
+binaries = [{ path = "edt-desktop", main = true }]
+icons = ["icons/edt.png"]
+out-dir = "../../target/packages"

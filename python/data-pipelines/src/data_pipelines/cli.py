@@ -1,7 +1,8 @@
 """`edt-data`: the school's spreadsheet in and out of the engine.
 
     edt-data template ecole.xlsx [--api URL]     blank workbook, or the current school
-    edt-data check ecole.xlsx                    cleaning + consistency report
+    edt-data check ecole.xlsx [--json OUT]       cleaning + consistency report
+                                                 (--json: the cleaned school, for the desktop app)
     edt-data import ecole.xlsx --api URL [--replace]
     edt-data stats --api URL [--out DIR]         volumes, loads, covers (CSV with --out)
 """
@@ -54,6 +55,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--api", help="URL de l'API pour exporter l'école actuelle")
     p = sub.add_parser("check", help="nettoie et contrôle un classeur")
     p.add_argument("file", type=Path)
+    p.add_argument("--json", type=Path, dest="json_out",
+                   help="écrire l'école nettoyée en JSON (si aucune erreur)")
     p = sub.add_parser("import", help="contrôle puis remplace l'école dans le moteur")
     p.add_argument("file", type=Path)
     p.add_argument("--api", default=DEFAULT_API)
@@ -82,7 +85,12 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "check":
             cleaned = load(args.file)
             report(cleaned)
-            return 1 if cleaned.errors else 0
+            if cleaned.errors:
+                return 1
+            if args.json_out:
+                args.json_out.write_text(
+                    cleaned.data.model_dump_json(by_alias=True), encoding="utf-8")
+            return 0
         if args.command == "import":
             cleaned = load(args.file)
             report(cleaned)

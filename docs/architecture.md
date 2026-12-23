@@ -203,7 +203,7 @@ La réforme annoncée « 16 semaines / 5 jours » n'est pas confirmée officiell
 - **Intégration CP-SAT** : le crate `cp_sat` est peu maintenu. Prévoir de générer soi-même le `CpModelProto` et de garder un plan B 100 % Rust (Pumpkin).
 - **Maturité de SolverForge et de Pumpkin** : à valider par benchmark avant d'en faire le moteur par défaut.
 - **Portabilité SQL** : des migrations ou requêtes spécifiques à PostgreSQL casseraient SQLite. CI qui fait tourner toute la suite de tests sur chaque base supportée.
-- **Licence Slint** : vérifier que la licence libre de droits couvre la distribution commerciale prévue.
+- **Licence Slint** : vérifier que la licence libre de droits couvre la distribution commerciale prévue. La licence *Royalty-free* 2.0 couvre les applications desktop à condition d'afficher l'attribution Slint (widget `AboutSlint` ou mention sur le site) ; sinon GPLv3 ou licence commerciale. L'application ne l'affiche pas encore : décision à prendre avant la première distribution.
 - **Trois langages (Rust, TypeScript, Python)** : le coût de maintenance est réel ; les contrats générés (OpenAPI, JSON Schema) sont indispensables pour éviter les divergences.
 - **Grilles horaires officielles** introuvables en source primaire pour le collège et le lycée.
 - **Réformes du Code du travail** possibles : d'où la table de règles datée.

@@ -8,7 +8,7 @@ Moteur Rust qui produit, pour chaque classe, un emploi du temps annuel daté en 
 
 Documentation : [architecture](docs/architecture.md) · [spécification des écrans](docs/specification-ecrans.md) · [maquettes](docs/maquettes/maquettes-edt.html)
 
-## État : phase 3 terminée (assistant IA, import Excel, scénarios « et si »)
+## État : phase 4 en cours (application desktop Slint)
 
 | Brique | État |
 | --- | --- |
@@ -25,7 +25,8 @@ Documentation : [architecture](docs/architecture.md) · [spécification des écr
 | `apps/web` | React 19 + Vite : « Semaine type » (avec le panneau Assistant IA), « Calendrier annuel » (volumes, jours exceptionnels, fêtes à confirmer), « Absences et remplacements » (recommandation de l'assistant), « Contraintes » (liste, « Et sans ? »), « Versions » (diff) ; interface en français ou en arabe (de droite à gauche), textes dans `packages/core/src/i18n.ts`, `?lang=ar` dans l'adresse |
 | `python/ai-service` | FastAPI sans état, Claude (`claude-opus-5-5`) puis Groq et Ollama en secours (sorties JSON typées, réessais) : phrase → contrainte, explication des conflits, recommandation de remplaçants avec brouillons de messages, résumé d'un scénario |
 | `python/data-pipelines` | `edt-data` : classeur Excel de l'école (modèle, nettoyage, contrôles de cohérence, import), statistiques DuckDB (volumes dispensés, charges, remplacements) |
-| `edt-worker`, `edt-desktop`, `apps/mobile`, benchmark Pumpkin/SolverForge (1 bis) | Phases suivantes |
+| `edt-desktop` | Application Slint : semaine type par enseignant, classe ou salle (heures, trous), dernière résolution, import Excel, export PDF ; modes **autonome** (SQLite et solveur embarqués, hors ligne) et **connecté** (API de l'école) derrière un même trait `TimetableService` ; français ou arabe (colonnes en miroir) |
+| `edt-worker`, `apps/mobile`, benchmark Pumpkin/SolverForge (1 bis) | Phases suivantes |
 
 Choix de la phase 2 :
 
@@ -101,6 +102,35 @@ par ex. `database_url = "mysql://root@127.0.0.1:3306/edt"`. Sans fichier : SQLit
 En production, `pnpm --filter @edt/web build` puis `web_dir = "apps/web/dist"` :
 l'API sert l'interface. Docker : `docker compose up -d --build` (voir
 [deploy/README.md](deploy/README.md)).
+
+### Application desktop
+
+```sh
+cargo run -p edt-desktop -- seed-demo   # base locale (edt.sqlite du dossier de données utilisateur) avec l'école de démo
+cargo run -p edt-desktop                # mode autonome ; bascule « Connecté au serveur » dans la barre d'outils
+```
+
+Réglages : `edt-desktop.toml` (modèle : `config/edt-desktop.example.toml`) ou
+variables `EDT_DESKTOP_*` (`EDT_DESKTOP_MODE=connected`,
+`EDT_DESKTOP_SERVER_URL=http://serveur:8080`, `EDT_DESKTOP_LANG=ar`).
+« Importer Excel » passe par `edt-data check --json` (uv requis) ;
+« Exporter PDF » écrit la semaine affichée (en français). Paquets
+d'installation : `cargo install cargo-packager --locked` puis
+`cargo packager --release -p edt-desktop` (fait par la CI sur Windows, macOS
+et Linux).
+
+Choix de la phase 4 :
+
+- **Un trait, deux adaptateurs.** `InProcessService` appelle les cas
+  d'usage sur la base SQLite locale ; `HttpService` appelle l'API. Les deux
+  passent le même test (résoudre, recharger, importer, refus sans
+  confirmation quand une version est validée).
+- **ViewModel sans Slint.** `DesktopViewModel` produit des vues en Rust pur
+  (liste, grille, panneau, barre d'état) testées sans fenêtre ; `ui.rs` les
+  recopie dans les propriétés Slint et exécute les appels sur tokio.
+- **Pas de synchronisation automatique.** En mode autonome, les données
+  restent sur le poste ; le mode connecté travaille directement sur le
+  serveur. Envoyer une version locale au serveur n'existe pas encore.
 
 ### Comparaison avec FET
 

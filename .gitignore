@@ -34,3 +34,4 @@ Thumbs.db
 
 # Local configuration (each machine has its own)
 /edt.toml
+/edt-desktop.toml

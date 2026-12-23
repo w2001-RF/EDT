@@ -1,0 +1,388 @@
+// Main window (docs/specification-ecrans.md, "Application desktop").
+// A View only: every text and list comes from the Rust ViewModel through
+// `ui.rs`; actions go back as callbacks. Arabic mirrors the columns.
+
+import { ScrollView } from "std-widgets.slint";
+
+export struct SidebarItem { key: string, label: string, selected: bool }
+export struct SidebarSection { title: string, items: [SidebarItem] }
+// state: 0 free, 1 busy, 2 closed (not taught)
+export struct GridCell { text: string, state: int }
+export struct GridRow { time: string, cells: [GridCell] }
+export struct Texts {
+    window-title: string,
+    import: string,
+    export: string,
+    standalone: string,
+    connected: string,
+    last-solve: string,
+    sync: string,
+    replace: string,
+    dismiss: string,
+    school: string,
+}
+
+global Palette {
+    out property <color> navy: #0b2185;
+    out property <color> text: #1a1d21;
+    out property <color> muted: #5b6470;
+    out property <color> border: #e3e5e8;
+    out property <color> soft: #f1f2f4;
+    out property <color> panel: #fafafa;
+    out property <color> busy: #e0eafb;
+    out property <color> selected: #e0e6f8;
+    out property <color> good: #166534;
+    out property <color> bad: #b91c1c;
+}
+
+component ToolButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> primary;
+    in property <bool> enabled: true;
+    callback clicked();
+    height: 32px;
+    min-width: txt.preferred-width + 28px;
+    border-radius: 6px;
+    background: primary ? (enabled ? Palette.navy : #6b7bbf) : (touch.has-hover ? Palette.soft : white);
+    border-width: primary ? 0 : 1px;
+    border-color: Palette.border;
+    txt := Text {
+        text: label;
+        color: primary ? white : Palette.text;
+        font-weight: primary ? 700 : 500;
+        font-size: 13px;
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component Toggle inherits Rectangle {
+    in property <Texts> texts;
+    in property <bool> standalone;
+    in property <bool> enabled: true;
+    callback set-mode(bool);
+    height: 36px;
+    border-radius: 8px;
+    background: Palette.soft;
+    HorizontalLayout {
+        padding: 3px;
+        spacing: 2px;
+        for option[i] in [{ label: texts.standalone, value: true }, { label: texts.connected, value: false }]: Rectangle {
+            border-radius: 6px;
+            background: option.value == standalone ? white : transparent;
+            min-width: t.preferred-width + 28px;
+            t := Text {
+                text: option.label;
+                font-size: 13px;
+                font-weight: option.value == standalone ? 700 : 400;
+                color: option.value == standalone ? Palette.text : Palette.muted;
+            }
+            TouchArea {
+                enabled: root.enabled;
+                mouse-cursor: pointer;
+                clicked => { root.set-mode(option.value); }
+            }
+        }
+    }
+}
+
+component Sidebar inherits Rectangle {
+    in property <[SidebarSection]> sections;
+    in property <bool> rtl;
+    callback select(string);
+    width: 240px;
+    background: white;
+    ScrollView {
+        VerticalLayout {
+            padding: 10px;
+            spacing: 2px;
+            alignment: start;
+            for section in sections: VerticalLayout {
+                spacing: 2px;
+                Text {
+                    text: section.title;
+                    font-size: 11px;
+                    font-weight: 700;
+                    color: Palette.muted;
+                    horizontal-alignment: rtl ? right : left;
+                    height: 30px;
+                    vertical-alignment: bottom;
+                }
+                for item in section.items: Rectangle {
+                    height: 30px;
+                    border-radius: 6px;
+                    background: item.selected ? Palette.selected : (ta.has-hover ? Palette.soft : transparent);
+                    HorizontalLayout {
+                        padding-left: 8px;
+                        padding-right: 8px;
+                        Text {
+                            text: item.label;
+                            font-size: 13px;
+                            font-weight: item.selected ? 700 : 400;
+                            color: Palette.text;
+                            vertical-alignment: center;
+                            horizontal-alignment: rtl ? right : left;
+                            overflow: elide;
+                        }
+                    }
+                    ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.select(item.key); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component Week inherits Rectangle {
+    in property <string> title;
+    in property <string> summary;
+    in property <[string]> days;
+    in property <[GridRow]> rows;
+    in property <string> placeholder;
+    in property <bool> rtl;
+    background: Palette.panel;
+    VerticalLayout {
+        padding: 20px;
+        spacing: 12px;
+        HorizontalLayout {
+            spacing: 12px;
+            if !rtl: Text { text: title; font-size: 22px; font-weight: 700; color: Palette.text; overflow: elide; }
+            if !rtl: Text { text: summary; font-size: 13px; color: Palette.text; horizontal-alignment: right; vertical-alignment: center; }
+            if rtl: Text { text: summary; font-size: 13px; color: Palette.text; horizontal-alignment: left; vertical-alignment: center; }
+            if rtl: Text { text: title; font-size: 22px; font-weight: 700; color: Palette.text; horizontal-alignment: right; overflow: elide; }
+        }
+        if placeholder != "": Text {
+            text: placeholder;
+            color: Palette.muted;
+            font-size: 14px;
+            horizontal-alignment: rtl ? right : left;
+        }
+        if placeholder == "": VerticalLayout {
+            spacing: 4px;
+            HorizontalLayout {
+                spacing: 4px;
+                if !rtl: Rectangle { width: 56px; }
+                for day in days: Text {
+                    text: day;
+                    font-size: 12px;
+                    font-weight: 700;
+                    color: Palette.text;
+                    horizontal-stretch: 1;
+                    horizontal-alignment: rtl ? right : left;
+                }
+                if rtl: Rectangle { width: 56px; }
+            }
+            for row in rows: HorizontalLayout {
+                spacing: 4px;
+                height: 44px;
+                if !rtl: Text { text: row.time; width: 56px; font-size: 12px; color: Palette.muted; }
+                for cell in row.cells: Rectangle {
+                    horizontal-stretch: 1;
+                    border-radius: 6px;
+                    background: cell.state == 1 ? Palette.busy : (cell.state == 2 ? Palette.soft : white);
+                    border-width: cell.state == 0 ? 1px : 0;
+                    border-color: Palette.border;
+                    Text {
+                        x: 8px;
+                        y: 6px;
+                        width: parent.width - 16px;
+                        text: cell.text;
+                        font-size: 12px;
+                        color: Palette.navy;
+                        overflow: elide;
+                        horizontal-alignment: rtl ? right : left;
+                    }
+                }
+                if rtl: Text { text: row.time; width: 56px; font-size: 12px; color: Palette.muted; horizontal-alignment: right; }
+            }
+        }
+        Rectangle { vertical-stretch: 1; }
+    }
+}
+
+component SidePanel inherits Rectangle {
+    in property <Texts> texts;
+    in property <bool> has-solve;
+    in property <bool> solve-ok;
+    in property <string> violations-label;
+    in property <string> violations;
+    in property <[string]> lines;
+    in property <string> sync-text;
+    in property <bool> rtl;
+    width: 290px;
+    background: Palette.panel;
+    VerticalLayout {
+        padding: 16px;
+        spacing: 8px;
+        alignment: start;
+        Text { text: texts.last-solve; font-size: 11px; font-weight: 700; color: Palette.muted; horizontal-alignment: rtl ? right : left; }
+        if has-solve: HorizontalLayout {
+            alignment: rtl ? end : start;
+            if !rtl: Text { text: violations-label; font-size: 13px; color: Palette.text; }
+            Text { text: violations; font-size: 13px; font-weight: 700; color: solve-ok ? Palette.good : Palette.bad; }
+            if rtl: Text { text: violations-label; font-size: 13px; color: Palette.text; }
+        }
+        for line in lines: Text { text: line; font-size: 13px; color: Palette.text; horizontal-alignment: rtl ? right : left; }
+        Rectangle { height: 12px; }
+        Text { text: texts.sync; font-size: 11px; font-weight: 700; color: Palette.muted; horizontal-alignment: rtl ? right : left; }
+        Text { text: sync-text; font-size: 13px; color: Palette.text; wrap: word-wrap; horizontal-alignment: rtl ? right : left; }
+    }
+}
+
+component Langs inherits HorizontalLayout {
+    in property <string> school;
+    in property <bool> ar;
+    callback set-lang(string);
+    spacing: 4px;
+    Text { text: school + " · "; font-size: 12px; color: Palette.text; vertical-alignment: center; }
+    Text {
+        text: "FR";
+        font-size: 12px;
+        font-weight: ar ? 400 : 700;
+        color: ar ? Palette.muted : Palette.navy;
+        vertical-alignment: center;
+        TouchArea { mouse-cursor: pointer; clicked => { root.set-lang("fr"); } }
+    }
+    Text { text: " · "; font-size: 12px; color: Palette.text; vertical-alignment: center; }
+    Text {
+        text: "العربية";
+        font-size: 12px;
+        font-weight: ar ? 700 : 400;
+        color: ar ? Palette.navy : Palette.muted;
+        vertical-alignment: center;
+        TouchArea { mouse-cursor: pointer; clicked => { root.set-lang("ar"); } }
+    }
+}
+
+export component AppWindow inherits Window {
+    in property <Texts> texts;
+    in property <bool> rtl;
+    in property <bool> standalone: true;
+    in property <bool> busy;
+    in property <string> solve-label;
+    in property <[SidebarSection]> sidebar;
+    in property <string> week-title;
+    in property <string> week-summary;
+    in property <[string]> days;
+    in property <[GridRow]> rows;
+    in property <string> placeholder;
+    in property <bool> has-solve;
+    in property <bool> solve-ok;
+    in property <string> violations-label;
+    in property <string> violations;
+    in property <[string]> solve-lines;
+    in property <string> sync-text;
+    in property <[string]> status;
+    in property <string> notice;
+    in property <bool> notice-error;
+    in property <bool> can-replace;
+    in property <bool> lang-ar;
+
+    callback import-excel();
+    callback export-pdf();
+    callback solve();
+    callback set-mode(bool);
+    callback select(string);
+    callback set-lang(string);
+    callback replace();
+    callback dismiss();
+
+    title: texts.window-title;
+    icon: @image-url("../icons/edt.png");
+    preferred-width: 1280px;
+    preferred-height: 800px;
+    min-width: 960px;
+    min-height: 600px;
+    background: white;
+    default-font-size: 13px;
+
+    VerticalLayout {
+        // Toolbar
+        Rectangle {
+            height: 56px;
+            border-width: 0;
+            HorizontalLayout {
+                padding: 12px;
+                spacing: 8px;
+                if !rtl: ToolButton { label: texts.import; enabled: !busy; clicked => { root.import-excel(); } }
+                if !rtl: ToolButton { label: texts.export; enabled: !busy; clicked => { root.export-pdf(); } }
+                if !rtl: ToolButton { label: solve-label; primary: true; enabled: !busy; clicked => { root.solve(); } }
+                if rtl: Toggle { texts: texts; standalone: standalone; enabled: !busy; set-mode(s) => { root.set-mode(s); } }
+                Rectangle { horizontal-stretch: 1; }
+                if !rtl: Toggle { texts: texts; standalone: standalone; enabled: !busy; set-mode(s) => { root.set-mode(s); } }
+                if rtl: ToolButton { label: solve-label; primary: true; enabled: !busy; clicked => { root.solve(); } }
+                if rtl: ToolButton { label: texts.export; enabled: !busy; clicked => { root.export-pdf(); } }
+                if rtl: ToolButton { label: texts.import; enabled: !busy; clicked => { root.import-excel(); } }
+            }
+        }
+        Rectangle { height: 1px; background: Palette.border; }
+
+        if notice != "": Rectangle {
+            background: notice-error ? #fdecec : #e8f3ec;
+            HorizontalLayout {
+                padding: 8px;
+                padding-left: 16px;
+                padding-right: 16px;
+                spacing: 8px;
+                Text {
+                    text: notice;
+                    color: notice-error ? Palette.bad : Palette.good;
+                    wrap: word-wrap;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    horizontal-alignment: rtl ? right : left;
+                }
+                if can-replace: ToolButton { label: texts.replace; clicked => { root.replace(); } }
+                ToolButton { label: texts.dismiss; clicked => { root.dismiss(); } }
+            }
+        }
+
+        // Body: list, week, last solve (mirrored in Arabic)
+        HorizontalLayout {
+            vertical-stretch: 1;
+            if !rtl: Sidebar { sections: sidebar; rtl: rtl; select(k) => { root.select(k); } }
+            if rtl: SidePanel { texts: texts; has-solve: has-solve; solve-ok: solve-ok; violations-label: violations-label; violations: violations; lines: solve-lines; sync-text: sync-text; rtl: rtl; }
+            Rectangle { width: 1px; background: Palette.border; }
+            Week {
+                horizontal-stretch: 1;
+                title: week-title;
+                summary: week-summary;
+                days: days;
+                rows: rows;
+                placeholder: placeholder;
+                rtl: rtl;
+            }
+            Rectangle { width: 1px; background: Palette.border; }
+            if !rtl: SidePanel { texts: texts; has-solve: has-solve; solve-ok: solve-ok; violations-label: violations-label; violations: violations; lines: solve-lines; sync-text: sync-text; rtl: rtl; }
+            if rtl: Sidebar { sections: sidebar; rtl: rtl; select(k) => { root.select(k); } }
+        }
+
+        // Status bar
+        Rectangle { height: 1px; background: Palette.border; }
+        Rectangle {
+            height: 30px;
+            background: Palette.soft;
+            HorizontalLayout {
+                padding-left: 14px;
+                padding-right: 14px;
+                spacing: 32px;
+                if !rtl: HorizontalLayout {
+                    spacing: 32px;
+                    for s in status: Text { text: s; font-size: 12px; color: Palette.text; vertical-alignment: center; overflow: elide; }
+                }
+                if rtl: Langs { school: texts.school; ar: lang-ar; set-lang(l) => { root.set-lang(l); } }
+                Rectangle { horizontal-stretch: 1; }
+                if !rtl: Langs { school: texts.school; ar: lang-ar; set-lang(l) => { root.set-lang(l); } }
+                if rtl: HorizontalLayout {
+                    spacing: 32px;
+                    for s in status: Text { text: s; font-size: 12px; color: Palette.text; vertical-alignment: center; overflow: elide; }
+                }
+            }
+        }
+    }
+}

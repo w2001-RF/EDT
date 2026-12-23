@@ -1,0 +1,29 @@
+# Copy to edt-desktop.toml next to where the app starts (or point
+# EDT_DESKTOP_CONFIG at it). Every key can be overridden by a variable:
+# server_url -> EDT_DESKTOP_SERVER_URL, etc. Looked up in the current folder,
+# then in the user's data folder (%APPDATA%\EDT, ~/Library/Application
+# Support/EDT, ~/.local/share/edt). Without a file: standalone, French,
+# edt.sqlite in that data folder.
+
+# Mode at start-up: "standalone" (local database, works offline) or
+# "connected" (the school's server). The toolbar switch changes it live.
+mode = "standalone"
+lang = "fr"            # or "ar"
+
+# Standalone mode: the local database (created and migrated if absent).
+# Default: edt.sqlite in the user's data folder.
+# database_url = "sqlite://C:/Users/me/AppData/Roaming/EDT/edt.sqlite?mode=rwc"
+# Local solver: "cpsat" (needs `uv sync` in python/cpsat-runner, else greedy) or "greedy".
+# The installed app has no runner next to it: set cpsat_runner_dir to a
+# checkout of python/cpsat-runner, or it uses the greedy solver.
+solver = "cpsat"
+cpsat_runner_dir = "python/cpsat-runner"
+time_limit_s = 60
+
+# Connected mode: the school's edt-api (http or https).
+server_url = "http://127.0.0.1:8080"
+server_timeout_s = 30
+
+# "Importer Excel" reads and cleans the workbook with edt-data
+# (python/data-pipelines); `check FILE --json OUT` is appended.
+import_command = ["uv", "run", "--project", "python/data-pipelines", "edt-data"]

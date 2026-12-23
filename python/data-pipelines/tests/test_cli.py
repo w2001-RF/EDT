@@ -97,6 +97,22 @@ def test_template_exports_the_current_school(tmp_path, monkeypatch):
     assert cli.main(["check", str(path)]) == 0
 
 
+def test_check_writes_the_cleaned_school_as_json(tmp_path, demo):
+    path = tmp_path / "ecole.xlsx"
+    write_workbook(path, frames_of(demo))
+    out = tmp_path / "ecole.json"
+    assert cli.main(["check", str(path), "--json", str(out)]) == 0
+    body = json.loads(out.read_text(encoding="utf-8"))
+    assert len(body["lessons"]) == 4 and body["constraints"][0]["spec"]["day"] == "WED"
+
+    data = demo.model_copy(deep=True)
+    data.teachers[0].max_weekly_hours = 1
+    write_workbook(path, frames_of(data))
+    out.unlink()
+    assert cli.main(["check", str(path), "--json", str(out)]) == 1
+    assert not out.exists(), "nothing written when the file has errors"
+
+
 def test_check_missing_file(tmp_path, capsys):
     assert cli.main(["check", str(tmp_path / "absent.xlsx")]) == 2
 
