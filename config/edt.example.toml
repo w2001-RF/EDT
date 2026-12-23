@@ -26,5 +26,5 @@ cache_ttl_s = 300
 
 # AI assistant (python/ai-service, phase 3). Unset or empty: the assistant
 # routes answer 503 and everything else works. Absence reasons are never sent.
-# ai_service_url = "http://127.0.0.1:8090"
+ai_service_url = "http://127.0.0.1:8090"
 ai_timeout_s = 120
