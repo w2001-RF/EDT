@@ -214,6 +214,7 @@ pub mod absence {
         pub first_day: Date,
         pub last_day: Date,
         pub reason: Option<String>,
+        pub instructions: Option<String>,
         pub status: String,
         pub version_id: Option<i32>,
     }
@@ -239,6 +240,8 @@ pub mod cover {
         pub kind: String,
         /// The substitute, or the supervisor of a study.
         pub teacher_id: Option<i32>,
+        /// `proposed` or `accepted`.
+        pub status: String,
     }
 
     #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
@@ -279,6 +282,26 @@ pub mod calendar_entry {
         pub kind: String,
         pub first_day: Date,
         pub last_day: Date,
+    }
+
+    #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
+    pub enum Relation {}
+
+    impl ActiveModelBehavior for ActiveModel {}
+}
+
+pub mod cover_refusal {
+    use sea_orm::entity::prelude::*;
+
+    #[derive(Clone, Debug, PartialEq, Eq, DeriveEntityModel)]
+    #[sea_orm(table_name = "cover_refusals")]
+    pub struct Model {
+        #[sea_orm(primary_key)]
+        pub id: i32,
+        pub absence_id: i32,
+        pub on_date: Date,
+        pub lesson_id: i32,
+        pub teacher_id: i32,
     }
 
     #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

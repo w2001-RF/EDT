@@ -369,6 +369,147 @@ async fn covers_a_short_absence_session_by_session() {
 }
 
 #[tokio::test]
+async fn a_proposed_cover_is_accepted_or_passed_to_the_next_teacher() {
+    use edt_application::teacher::*;
+    let store = seeded_store().await;
+    generate_weekly(&store, Arc::new(GreedyBackend), &GenerateOptions::default())
+        .await
+        .unwrap();
+    let tazi = absence_of(&store, 5).await;
+    let detail = absence_detail(&store, tazi.absence.id).await.unwrap();
+    let first = detail.sessions[0].clone();
+    let lahlou = TeacherId(6);
+    assert_eq!(first.options[0].cover, Cover::Teacher { teacher: lahlou });
+
+    // The school's choice is a proposal until Mme Lahlou answers.
+    let after = assign_cover(
+        &store,
+        tazi.absence.id,
+        &CoverChoice {
+            date: first.session.date,
+            lesson: first.session.lesson,
+            cover: first.options[0].cover,
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(after.sessions[0].cover_status, Some(CoverStatus::Proposed));
+    let mine = proposals(&store, lahlou, None).await.unwrap();
+    assert_eq!(mine.len(), 1);
+    let p = &mine[0];
+    assert_eq!(
+        (p.session.date, p.session.lesson),
+        (first.session.date, first.session.lesson)
+    );
+    assert_eq!(p.absent_teacher, tazi.teacher_name);
+    assert!(p.qualified && p.least_loaded);
+    assert!(p.instructions.as_deref().unwrap().contains("chapitre 3"));
+    // The hours shown are those of her week, as on "Semaine".
+    let her_week = teacher_week(&store, lahlou, first.session.date)
+        .await
+        .unwrap();
+    assert_eq!(p.week_hours, her_week.week_hours);
+    assert!(
+        proposals(&store, lahlou, Some(date(2026, 9, 16)))
+            .await
+            .unwrap()
+            .is_empty()
+    );
+
+    // Someone else cannot answer for her.
+    let answer = |accept| ProposalAnswer {
+        absence: tazi.absence.id,
+        date: first.session.date,
+        lesson: first.session.lesson,
+        accept,
+    };
+    assert!(matches!(
+        answer_proposal(&store, TeacherId(12), &answer(true)).await,
+        Err(AppError::Conflict(_))
+    ));
+
+    // "Je ne peux pas": the next option is proposed to another teacher.
+    let out = answer_proposal(&store, lahlou, &answer(false))
+        .await
+        .unwrap();
+    assert!(!out.accepted);
+    let next = out.next.unwrap();
+    assert_ne!(next.teacher(), Some(lahlou));
+    assert!(proposals(&store, lahlou, None).await.unwrap().is_empty());
+    // The school can no longer pick her for that session.
+    let again = assign_cover(
+        &store,
+        tazi.absence.id,
+        &CoverChoice {
+            date: first.session.date,
+            lesson: first.session.lesson,
+            cover: Cover::Teacher { teacher: lahlou },
+        },
+    )
+    .await;
+    assert!(matches!(again, Err(AppError::Conflict(_))), "{again:?}");
+    let detail = absence_detail(&store, tazi.absence.id).await.unwrap();
+    assert!(
+        detail.sessions[0]
+            .options
+            .iter()
+            .all(|o| o.cover.teacher() != Some(lahlou))
+    );
+
+    // The next teacher accepts; the cover shows in their week.
+    if let Some(other) = next.teacher() {
+        assert_eq!(proposals(&store, other, None).await.unwrap().len(), 1);
+        let before = teacher_week(&store, other, first.session.date)
+            .await
+            .unwrap();
+        let out = answer_proposal(&store, other, &answer(true)).await.unwrap();
+        assert!(out.accepted);
+        // Accepting twice is harmless; declining after accepting is refused.
+        answer_proposal(&store, other, &answer(true)).await.unwrap();
+        assert!(matches!(
+            answer_proposal(&store, other, &answer(false)).await,
+            Err(AppError::Conflict(_))
+        ));
+        let week = teacher_week(&store, other, first.session.date)
+            .await
+            .unwrap();
+        assert_eq!(
+            week.week_hours,
+            before.week_hours + u32::from(first.session.duration)
+        );
+        let day = week
+            .days
+            .iter()
+            .find(|d| d.date == first.session.date)
+            .unwrap();
+        let cover = day
+            .sessions
+            .iter()
+            .find_map(|s| s.covering.as_ref())
+            .expect("the cover is in the day");
+        assert_eq!(cover.status, CoverStatus::Accepted);
+        assert_eq!(cover.absent_teacher, tazi.teacher_name);
+    }
+
+    // M. Tazi's own week: his lessons those two days are marked absent.
+    let week = teacher_week(&store, TeacherId(5), date(2026, 9, 16))
+        .await
+        .unwrap();
+    assert_eq!(week.days.len(), 6);
+    assert_eq!(week.days[0].date, date(2026, 9, 14));
+    assert!(week.days[0].sessions.iter().all(|s| s.absent));
+    assert!(week.days[2].sessions.iter().all(|s| !s.absent));
+    assert!(week.week_hours < u32::from(week.max_weekly_hours));
+    // A break has no sessions, and says which break it is.
+    let break_week = teacher_week(&store, TeacherId(5), date(2026, 10, 20))
+        .await
+        .unwrap();
+    assert!(break_week.days.iter().all(|d| d.sessions.is_empty()));
+    assert_eq!(break_week.week_hours, 0);
+    assert!(break_week.days[0].label.is_some());
+}
+
+#[tokio::test]
 async fn a_long_absence_becomes_a_validated_period_version() {
     let store = seeded_store().await;
     let base = generate_weekly(&store, Arc::new(GreedyBackend), &GenerateOptions::default())

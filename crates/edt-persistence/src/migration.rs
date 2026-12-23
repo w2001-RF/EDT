@@ -13,6 +13,7 @@ impl MigratorTrait for Migrator {
             Box::new(M0001Init),
             Box::new(M0002VersionStatus),
             Box::new(M0003Annual),
+            Box::new(M0004Proposals),
         ]
     }
 }
@@ -485,5 +486,102 @@ impl MigrationTrait for M0003Annual {
             .await?;
         }
         Ok(())
+    }
+}
+
+/// Phase 5: covers proposed to teachers (accepted or refused on mobile), and
+/// instructions left for the substitutes.
+struct M0004Proposals;
+
+impl MigrationName for M0004Proposals {
+    fn name(&self) -> &str {
+        "m0004_proposals"
+    }
+}
+
+#[derive(DeriveIden)]
+enum CoverStatusCol {
+    #[sea_orm(iden = "covers")]
+    Table,
+    Status,
+}
+
+#[derive(DeriveIden)]
+enum AbsenceInstructions {
+    #[sea_orm(iden = "absences")]
+    Table,
+    Instructions,
+}
+
+#[derive(DeriveIden)]
+enum CoverRefusals {
+    Table,
+    Id,
+    AbsenceId,
+    OnDate,
+    LessonId,
+    TeacherId,
+}
+
+#[sea_orm_migration::async_trait::async_trait]
+impl MigrationTrait for M0004Proposals {
+    async fn up(&self, m: &SchemaManager) -> Result<(), DbErr> {
+        // Covers chosen before this migration were never proposed: accepted.
+        m.alter_table(
+            Table::alter()
+                .table(CoverStatusCol::Table)
+                .add_column(string(CoverStatusCol::Status).default("accepted"))
+                .to_owned(),
+        )
+        .await?;
+        m.alter_table(
+            Table::alter()
+                .table(AbsenceInstructions::Table)
+                .add_column(text_null(AbsenceInstructions::Instructions))
+                .to_owned(),
+        )
+        .await?;
+        m.create_table(
+            Table::create()
+                .table(CoverRefusals::Table)
+                .col(pk_auto(CoverRefusals::Id))
+                .col(integer(CoverRefusals::AbsenceId))
+                .col(date(CoverRefusals::OnDate))
+                .col(integer(CoverRefusals::LessonId))
+                .col(integer(CoverRefusals::TeacherId))
+                .to_owned(),
+        )
+        .await?;
+        m.create_index(
+            Index::create()
+                .name("idx_cover_refusals_session")
+                .table(CoverRefusals::Table)
+                .col(CoverRefusals::AbsenceId)
+                .col(CoverRefusals::OnDate)
+                .col(CoverRefusals::LessonId)
+                .col(CoverRefusals::TeacherId)
+                .unique()
+                .to_owned(),
+        )
+        .await
+    }
+
+    async fn down(&self, m: &SchemaManager) -> Result<(), DbErr> {
+        m.drop_table(Table::drop().table(CoverRefusals::Table).to_owned())
+            .await?;
+        m.alter_table(
+            Table::alter()
+                .table(AbsenceInstructions::Table)
+                .drop_column(AbsenceInstructions::Instructions)
+                .to_owned(),
+        )
+        .await?;
+        m.alter_table(
+            Table::alter()
+                .table(CoverStatusCol::Table)
+                .drop_column(CoverStatusCol::Status)
+                .to_owned(),
+        )
+        .await
     }
 }

@@ -6,3 +6,4 @@ export * from "./absences";
 export * from "./versions";
 export * from "./diff";
 export * from "./assistant";
+export * from "./teacher";

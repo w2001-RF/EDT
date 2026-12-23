@@ -208,4 +208,6 @@ La réforme annoncée « 16 semaines / 5 jours » n'est pas confirmée officiell
 - **Grilles horaires officielles** introuvables en source primaire pour le collège et le lycée.
 - **Réformes du Code du travail** possibles : d'où la table de règles datée.
 - **Licence FET (AGPL)** : uniquement comme outil de comparaison externe.
+- **Authentification des enseignants** : l'application mobile (phase 5) identifie l'enseignant par le nom choisi dans « Profil », sans mot de passe. Toute personne qui joint l'API peut consulter la semaine d'un enseignant ou répondre à sa place. À traiter (comptes, jetons, rôles direction/enseignant) avant un usage hors du réseau de l'école.
+- **Notifications** : locales, appli ouverte uniquement (pas de service de push). Des notifications appli fermée demandent Expo Push ou FCM/APNs, donc l'envoi de données hors de l'école : décision à prendre.
 - **Données sensibles** (absences, grossesses) : minimisation, contrôle d'accès, déclaration CNDP.

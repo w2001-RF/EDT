@@ -1,6 +1,6 @@
 //! Phase 2 repositories: absences with their covers, and the school calendar.
 
-use crate::entities::{absence, calendar_entry, cover, school_calendar};
+use crate::entities::{absence, calendar_entry, cover, cover_refusal, school_calendar};
 use crate::store::{SqlStore, corrupt, db_err, id, to_u32};
 use chrono::NaiveDate;
 use edt_calendar::{CalendarEntry, CalendarRepository, EntryKind, SchoolCalendar};
@@ -18,6 +18,7 @@ fn absence_from(m: absence::Model) -> RepoResult<Absence> {
         first: m.first_day,
         last: m.last_day,
         reason: m.reason,
+        instructions: m.instructions,
         status: AbsenceStatus::from_code(&m.status)
             .ok_or_else(|| corrupt(format!("absence status {}", m.status)))?,
         version: m
@@ -42,6 +43,17 @@ fn cover_from(m: cover::Model) -> RepoResult<CoverAssignment> {
         date: m.on_date,
         lesson: LessonId(to_u32(m.lesson_id, "lesson id")?),
         cover,
+        status: CoverStatus::from_code(&m.status)
+            .ok_or_else(|| corrupt(format!("cover status {} on cover {}", m.status, m.id)))?,
+    })
+}
+
+fn refusal_from(m: cover_refusal::Model) -> RepoResult<CoverRefusal> {
+    Ok(CoverRefusal {
+        absence: AbsenceId(to_u32(m.absence_id, "absence id")?),
+        date: m.on_date,
+        lesson: LessonId(to_u32(m.lesson_id, "lesson id")?),
+        teacher: TeacherId(to_u32(m.teacher_id, "teacher id")?),
     })
 }
 
@@ -53,6 +65,7 @@ impl AbsenceRepository for SqlStore {
             first_day: Set(a.first),
             last_day: Set(a.last),
             reason: Set(a.reason.clone()),
+            instructions: Set(a.instructions.clone()),
             status: Set(AbsenceStatus::ToCover.code().to_owned()),
             version_id: Set(None),
         }
@@ -156,11 +169,54 @@ impl AbsenceRepository for SqlStore {
             lesson_id: Set(id(c.lesson.0)),
             kind: Set(kind.to_owned()),
             teacher_id: Set(teacher.map(|t| id(t.0))),
+            status: Set(c.status.code().to_owned()),
         }
         .insert(&txn)
         .await
         .map_err(db_err)?;
         txn.commit().await.map_err(db_err)
+    }
+
+    async fn refusals_between(
+        &self,
+        first: NaiveDate,
+        last: NaiveDate,
+    ) -> RepoResult<Vec<CoverRefusal>> {
+        cover_refusal::Entity::find()
+            .filter(cover_refusal::Column::OnDate.gte(first))
+            .filter(cover_refusal::Column::OnDate.lte(last))
+            .order_by_asc(cover_refusal::Column::Id)
+            .all(&self.db)
+            .await
+            .map_err(db_err)?
+            .into_iter()
+            .map(refusal_from)
+            .collect()
+    }
+
+    async fn add_refusal(&self, r: &CoverRefusal) -> RepoResult<()> {
+        let exists = cover_refusal::Entity::find()
+            .filter(cover_refusal::Column::AbsenceId.eq(id(r.absence.0)))
+            .filter(cover_refusal::Column::OnDate.eq(r.date))
+            .filter(cover_refusal::Column::LessonId.eq(id(r.lesson.0)))
+            .filter(cover_refusal::Column::TeacherId.eq(id(r.teacher.0)))
+            .one(&self.db)
+            .await
+            .map_err(db_err)?
+            .is_some();
+        if !exists {
+            cover_refusal::ActiveModel {
+                id: NotSet,
+                absence_id: Set(id(r.absence.0)),
+                on_date: Set(r.date),
+                lesson_id: Set(id(r.lesson.0)),
+                teacher_id: Set(id(r.teacher.0)),
+            }
+            .insert(&self.db)
+            .await
+            .map_err(db_err)?;
+        }
+        Ok(())
     }
 }
 

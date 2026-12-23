@@ -9,6 +9,9 @@ import {
   type StoredConstraint,
   type Instance,
   type Placement,
+  type Proposal,
+  type ProposalAnswer,
+  type TeacherWeek,
   type VersionView,
   type Violation,
 } from "@edt/api-client";
@@ -129,6 +132,77 @@ export class FakeServer {
   ];
   covers = new Map<string, Cover>();
   periodValidated = false;
+
+  // ---- phase 5 (mobile)
+  /** Covers proposed to M. Amrani (2) for M. Alami's absence. */
+  proposals: Proposal[] = [
+    {
+      absence: 1,
+      date: "2026-09-14",
+      lesson: 1,
+      start: { day: "MON", index: 0 },
+      duration: 1,
+      class: 1,
+      subject: 1,
+      room: 1,
+      absent_teacher: "M. Alami",
+      cover: { kind: "teacher", teacher: 2 },
+      qualified: true,
+      week_hours: 12,
+      max_weekly_hours: 44,
+      least_loaded: true,
+      instructions: "Chapitre 3, exercices 1 à 4.",
+    },
+  ];
+  answers: ProposalAnswer[] = [];
+  /** What a refusal hands the session to. */
+  nextAfterDecline: Cover = { kind: "teacher", teacher: 3 };
+  /** M. Alami (1) is absent this week; requests to the teacher routes. */
+  teacherQueries: string[] = [];
+
+  /** M. Amrani's week of 14 September: a cover on Monday, EPS on Tuesday, a holiday on Saturday. */
+  teacherWeek(teacher: number): TeacherWeek {
+    const accepted = this.answers.some((a) => a.accept && a.lesson === 1);
+    const pending = this.proposals.some((p) => p.lesson === 1 && p.cover.kind === "teacher" && p.cover.teacher === teacher);
+    const day = (date: string, sessions: TeacherWeek["days"][number]["sessions"] = []) => ({
+      date,
+      kind: "teaching" as const,
+      label: null,
+      sessions,
+    });
+    return {
+      teacher,
+      name: this.instance.teachers.find((t) => t.id === teacher)!.name,
+      max_weekly_hours: 44,
+      week_hours: 2 + (accepted ? 1 : 0),
+      days: [
+        day(
+          "2026-09-14",
+          accepted || pending
+            ? [
+                {
+                  lesson: 1,
+                  start: { day: "MON", index: 0 },
+                  duration: 1,
+                  class: 1,
+                  subject: 1,
+                  room: 1,
+                  absent: false,
+                  covering: { absence: 1, absent_teacher: "M. Alami", study: false, status: accepted ? "accepted" : "proposed" },
+                },
+              ]
+            : [],
+        ),
+        day("2026-09-15", [
+          { lesson: 2, start: { day: "TUE", index: 2 }, duration: 2, class: 1, subject: 2, room: 2, absent: false, covering: null },
+        ]),
+        day("2026-09-16"),
+        day("2026-09-17"),
+        day("2026-09-18"),
+        { date: "2026-09-19", kind: "public_holiday", label: "Fête test", sessions: [] },
+      ],
+    };
+  }
 
   // ---- phase 3
   constraints: StoredConstraint[] = [];
@@ -339,6 +413,24 @@ export class FakeServer {
           notifications: [{ teacher: 2, message: "Bonjour, pourriez-vous assurer la séance de lundi 8 h en 1AC-A ?" }],
         });
     }
+    const teacher = url.pathname.match(/^\/api\/teachers\/(\d+)\/(week|proposals|proposals\/answer)$/);
+    if (teacher) {
+      const id = Number(teacher[1]);
+      this.teacherQueries.push(`${req.method} ${teacher[2]}${url.search}`);
+      if (!this.instance.teachers.some((t) => t.id === id)) return json({ error: "entity not found: teacher" }, 404);
+      if (teacher[2] === "week") return json(this.teacherWeek(id));
+      if (teacher[2] === "proposals") {
+        const from = url.searchParams.get("from") ?? "";
+        return json(this.proposals.filter((p) => p.cover.kind === "teacher" && p.cover.teacher === id && p.date >= from));
+      }
+      const body = (await req.json()) as ProposalAnswer;
+      const p = this.proposals.find((x) => x.absence === body.absence && x.date === body.date && x.lesson === body.lesson);
+      if (!p || p.cover.kind !== "teacher" || p.cover.teacher !== id)
+        return json({ error: "conflict: this session is no longer proposed to you" }, 409);
+      this.answers.push(body);
+      this.proposals = this.proposals.filter((x) => x !== p);
+      return json(body.accept ? { accepted: true, next: null } : { accepted: false, next: this.nextAfterDecline });
+    }
     if (key === "POST /api/what-if") return json(this.whatIf());
     if (key === "GET /api/constraints") return json(this.constraints);
     if (key === "POST /api/constraints") {
@@ -357,7 +449,13 @@ export class FakeServer {
     }
     if (key === "GET /api/absences") return json(this.absences.map((a) => this.detail(a.id).summary));
     if (key === "POST /api/absences") {
-      const body = (await req.json()) as { teacher: number; first: string; last: string; reason: string | null };
+      const body = (await req.json()) as {
+        teacher: number;
+        first: string;
+        last: string;
+        reason: string | null;
+        instructions?: string | null;
+      };
       if (body.last < body.first) return json({ error: "bad request: the absence ends before it starts" }, 400);
       const id = this.absences.length + 1;
       this.absences.unshift({

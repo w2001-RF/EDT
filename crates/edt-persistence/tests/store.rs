@@ -233,6 +233,7 @@ async fn scenario(store: SqlStore) {
             first: date(9, 14),
             last: date(9, 15),
             reason: Some("événement familial".into()),
+            instructions: Some("Chapitre 3".into()),
         })
         .await
         .unwrap();
@@ -242,6 +243,7 @@ async fn scenario(store: SqlStore) {
             first: date(11, 2),
             last: date(11, 2),
             reason: None,
+            instructions: None,
         })
         .await
         .unwrap();
@@ -249,13 +251,9 @@ async fn scenario(store: SqlStore) {
     assert_eq!(listed.iter().map(|x| x.id).collect::<Vec<_>>(), [b, a]);
     assert_eq!(listed[1].status, AbsenceStatus::ToCover);
     assert_eq!(listed[1].reason.as_deref(), Some("événement familial"));
+    assert_eq!(listed[1].instructions.as_deref(), Some("Chapitre 3"));
 
-    let cover = |lesson, cover| CoverAssignment {
-        absence: a,
-        date: date(9, 14),
-        lesson: LessonId(lesson),
-        cover,
-    };
+    let cover = |lesson, cover| CoverAssignment::proposed(a, date(9, 14), LessonId(lesson), cover);
     store
         .save_cover(&cover(1, Cover::Study { supervisor: None }))
         .await
@@ -277,6 +275,41 @@ async fn scenario(store: SqlStore) {
     assert_eq!(
         store.covers(a).await.unwrap(),
         vec![by_teacher.clone(), study.clone()]
+    );
+    assert_eq!(by_teacher.status, CoverStatus::Proposed);
+    let accepted = CoverAssignment {
+        status: CoverStatus::Accepted,
+        ..by_teacher.clone()
+    };
+    store.save_cover(&accepted).await.unwrap();
+    assert_eq!(
+        store.covers(a).await.unwrap()[0].status,
+        CoverStatus::Accepted
+    );
+    store.save_cover(&by_teacher).await.unwrap();
+
+    // Refusals: recorded once, found by date.
+    let refusal = CoverRefusal {
+        absence: a,
+        date: date(9, 14),
+        lesson: LessonId(1),
+        teacher: TeacherId(2),
+    };
+    store.add_refusal(&refusal).await.unwrap();
+    store.add_refusal(&refusal).await.unwrap();
+    assert_eq!(
+        store
+            .refusals_between(date(9, 1), date(9, 30))
+            .await
+            .unwrap(),
+        vec![refusal]
+    );
+    assert!(
+        store
+            .refusals_between(date(9, 15), date(9, 30))
+            .await
+            .unwrap()
+            .is_empty()
     );
     assert!(store.covers(b).await.unwrap().is_empty());
     assert_eq!(

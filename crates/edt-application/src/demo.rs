@@ -194,18 +194,23 @@ pub fn absences() -> Vec<NewAbsence> {
             first: d(2026, 9, 14),
             last: d(2026, 9, 15),
             reason: Some("Événement familial".into()),
+            instructions: Some(
+                "Continuer le chapitre 3 (pages 42-45). Exercices 1 à 4 à rendre.".into(),
+            ),
         },
         NewAbsence {
             teacher: TeacherId(3), // Mme Chraibi, 14 weeks
             first: d(2026, 11, 2),
             last: d(2027, 2, 7),
             reason: Some("Congé de maternité".into()),
+            instructions: None,
         },
         NewAbsence {
             teacher: TeacherId(1), // M. Alami
             first: d(2026, 9, 17),
             last: d(2026, 9, 17),
             reason: Some("Formation".into()),
+            instructions: None,
         },
     ]
 }

@@ -55,6 +55,8 @@ export interface SessionRow {
   when: string;
   what: string;
   cover: string | null;
+  /** The cover's teacher has not answered on mobile yet. */
+  pending: boolean;
   options: OptionRow[];
 }
 
@@ -304,6 +306,7 @@ export class AbsencesViewModel {
         when: `${formatDate(s.date, false, this.lang)} · ${slotStart(grid, s.start.index)} – ${slotEnd(grid, s.start.index, s.duration)}`,
         what: `${cls} · ${subject}`,
         cover: s.cover ? this.coverLabel(s.cover) : null,
+        pending: s.cover_status === "proposed",
         options: s.options.map((o, i) => ({
           key: `${i}-${JSON.stringify(o.cover)}`,
           option: o,

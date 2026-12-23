@@ -1,7 +1,7 @@
 //! Repository traits, one per aggregate. Implemented by `edt-persistence`;
 //! the application layer only sees these interfaces.
 
-use crate::absence::{Absence, AbsenceStatus, CoverAssignment, NewAbsence};
+use crate::absence::{Absence, AbsenceStatus, CoverAssignment, CoverRefusal, NewAbsence};
 use crate::constraint::{RecordedConstraint, StoredConstraint};
 use crate::entities::{Lesson, Room, SchoolClass, Subject, Teacher};
 use crate::ids::{AbsenceId, ClassId, ConstraintId, TeacherId, VersionId};
@@ -65,7 +65,7 @@ pub trait ConstraintRepository: Send + Sync {
 
 /// Replacing the whole school at once (spreadsheet import).
 pub trait SchoolDataRepository: Send + Sync {
-    /// In one transaction: removes timetable versions, absences, covers,
+    /// In one transaction: removes timetable versions, absences, covers and refusals,
     /// lessons, constraints, teachers, rooms, classes and subjects, then
     /// writes `data`. The calendar is kept.
     fn replace_school_data(&self, data: &SchoolData)
@@ -123,4 +123,12 @@ pub trait AbsenceRepository: Send + Sync {
     ) -> impl Future<Output = RepoResult<Vec<CoverAssignment>>> + Send;
     /// Inserts or replaces the cover of (absence, date, lesson).
     fn save_cover(&self, cover: &CoverAssignment) -> impl Future<Output = RepoResult<()>> + Send;
+    /// Refusals of every absence overlapping the dates (inclusive).
+    fn refusals_between(
+        &self,
+        first: chrono::NaiveDate,
+        last: chrono::NaiveDate,
+    ) -> impl Future<Output = RepoResult<Vec<CoverRefusal>>> + Send;
+    /// Records a refusal (once per teacher and session).
+    fn add_refusal(&self, refusal: &CoverRefusal) -> impl Future<Output = RepoResult<()>> + Send;
 }

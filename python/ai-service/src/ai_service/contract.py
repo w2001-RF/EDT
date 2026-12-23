@@ -44,6 +44,13 @@ class ConstraintId(RootModel[int]):
     root: Annotated[int, Field(ge=0)]
 
 
+class CoverStatus(RootModel[Literal['proposed', 'accepted']]):
+    root: Annotated[
+        Literal['proposed', 'accepted'],
+        Field(description='Where a cover stands with the teacher who takes it.'),
+    ]
+
+
 class DayKind(
     RootModel[
         Literal[
@@ -152,6 +159,13 @@ class LessonId(RootModel[int]):
 class Period(BaseModel):
     first: date_aliased
     last: date_aliased
+
+
+class ProposalAnswer(BaseModel):
+    absence: AbsenceId
+    accept: bool
+    date: date_aliased
+    lesson: LessonId
 
 
 class ProposeConstraintRequest(BaseModel):
@@ -366,6 +380,7 @@ class WhatIfSummary(BaseModel):
 class Absence(BaseModel):
     first: date_aliased
     id: AbsenceId
+    instructions: str | None = None
     last: date_aliased
     reason: str | None = None
     status: AbsenceStatus
@@ -545,6 +560,15 @@ class CoverOptionFacts(BaseModel):
     week_hours: Annotated[int, Field(ge=0)]
 
 
+class CoverRef(BaseModel):
+    absence: AbsenceId
+    absent_teacher: str
+    status: CoverStatus
+    study: Annotated[
+        bool, Field(description='Supervised study rather than the lesson itself.')
+    ]
+
+
 class CoverSessionFacts(BaseModel):
     assigned: Annotated[str | None, Field(description='Cover already assigned.')] = None
     date: date_aliased
@@ -580,6 +604,12 @@ class Lesson(BaseModel):
 
 class NewAbsence(BaseModel):
     first: date_aliased
+    instructions: Annotated[
+        str | None,
+        Field(
+            description='Instructions for the substitutes (pages to cover, homework), shown to\nthem on mobile. Unlike `reason`, not private.'
+        ),
+    ] = None
     last: Annotated[date_aliased, Field(description='Inclusive.')]
     reason: Annotated[
         str | None,
@@ -593,6 +623,11 @@ class NewAbsence(BaseModel):
 class Notification(BaseModel):
     message: str
     teacher: TeacherId
+
+
+class ProposalOutcome(BaseModel):
+    accepted: bool
+    next: Cover | None = None
 
 
 class RecordedConstraint(BaseModel):
@@ -679,6 +714,22 @@ class Teacher(BaseModel):
         list[SubjectId],
         Field(description='Subjects this teacher is qualified to teach.'),
     ]
+
+
+class TeacherSession(BaseModel):
+    absent: Annotated[
+        bool,
+        Field(
+            description='Own lesson on a day the teacher is absent (someone else covers it).'
+        ),
+    ]
+    class_: Annotated[ClassId, Field(alias='class')]
+    covering: CoverRef | None = None
+    duration: Annotated[int, Field(ge=0)]
+    lesson: LessonId
+    room: RoomId
+    start: Slot
+    subject: SubjectId
 
 
 class VersionInfo(BaseModel):
@@ -907,6 +958,33 @@ class SessionToCover(BaseModel):
     subject: SubjectId
 
 
+class TeacherDay(BaseModel):
+    date: date_aliased
+    kind: DayKind
+    label: Annotated[
+        str | None,
+        Field(description='Name of the break, holiday or exceptional day, if any.'),
+    ] = None
+    sessions: Annotated[
+        list[TeacherSession],
+        Field(description='In chronological order; empty on a day without classes.'),
+    ]
+
+
+class TeacherWeek(BaseModel):
+    days: list[TeacherDay]
+    max_weekly_hours: Annotated[int, Field(ge=0)]
+    name: str
+    teacher: TeacherId
+    week_hours: Annotated[
+        int,
+        Field(
+            description='Hours actually taught that week: own lessons on teaching days when\npresent, plus accepted covers.',
+            ge=0,
+        ),
+    ]
+
+
 class Timetable(BaseModel):
     placements: list[Placement]
 
@@ -936,8 +1014,37 @@ class PlacementChange(BaseModel):
     lesson: LessonId
 
 
+class Proposal(SessionToCover):
+    absence: AbsenceId
+    absent_teacher: str
+    cover: Cover
+    instructions: Annotated[
+        str | None, Field(description='Left by the absent teacher for the substitute.')
+    ] = None
+    least_loaded: Annotated[
+        bool,
+        Field(description='No other free qualified teacher has fewer hours that week.'),
+    ]
+    max_weekly_hours: Annotated[int, Field(ge=0)]
+    qualified: Annotated[
+        bool,
+        Field(
+            description='The teacher may teach the subject (the hours count for the class).'
+        ),
+    ]
+    room: RoomId
+    week_hours: Annotated[
+        int,
+        Field(
+            description='Hours of the teacher that week before this cover: own lessons and\naccepted covers (other proposals not answered yet are left out).',
+            ge=0,
+        ),
+    ]
+
+
 class SessionCover(SessionToCover):
     cover: Cover | None = None
+    cover_status: CoverStatus | None = None
     options: Annotated[
         list[CoverOption],
         Field(

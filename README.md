@@ -8,7 +8,7 @@ Moteur Rust qui produit, pour chaque classe, un emploi du temps annuel daté en 
 
 Documentation : [architecture](docs/architecture.md) · [spécification des écrans](docs/specification-ecrans.md) · [maquettes](docs/maquettes/maquettes-edt.html)
 
-## État : phase 4 en cours (application desktop Slint)
+## État : phase 5 en cours (application mobile des enseignants)
 
 | Brique | État |
 | --- | --- |
@@ -20,13 +20,14 @@ Documentation : [architecture](docs/architecture.md) · [spécification des écr
 | `edt-cache` | Cache-aside Redis, mémoire (moka) ou désactivé ; vidé à chaque écriture |
 | `edt-persistence` | SeaORM 2 (PostgreSQL, MySQL/MariaDB, SQLite), migrations, `SqlStore`, `QueryCatalog` par dialecte |
 | `edt-application` | Génération (épinglage, hint), édition de séance, validation de version, exports CSV et **FET** (`.fet`), dépliage annuel, absences (déclarer, proposer, affecter, période longue), diff de versions ; contraintes de l'école, import d'une école complète, scénarios « et si » (rien n'est enregistré), orchestration de l'assistant IA |
-| `edt-api` | API axum documentée en OpenAPI (`/api/openapi.json`) ; sert aussi l'application web |
+| `edt-api` | API axum documentée en OpenAPI (`/api/openapi.json`) ; sert aussi l'application web ; routes des enseignants (`/api/teachers/{id}/week`, `/proposals`, `/proposals/answer`) |
 | `packages/*` | Client API typé (généré depuis l'OpenAPI), `core` (formatage, couleurs, dates), ViewModels MobX testés, validateur WASM |
 | `apps/web` | React 19 + Vite : « Semaine type » (avec le panneau Assistant IA), « Calendrier annuel » (volumes, jours exceptionnels, fêtes à confirmer), « Absences et remplacements » (recommandation de l'assistant), « Contraintes » (liste, « Et sans ? »), « Versions » (diff) ; interface en français ou en arabe (de droite à gauche), textes dans `packages/core/src/i18n.ts`, `?lang=ar` dans l'adresse |
 | `python/ai-service` | FastAPI sans état, Claude (`claude-opus-5-5`) puis Groq et Ollama en secours (sorties JSON typées, réessais) : phrase → contrainte, explication des conflits, recommandation de remplaçants avec brouillons de messages, résumé d'un scénario |
 | `python/data-pipelines` | `edt-data` : classeur Excel de l'école (modèle, nettoyage, contrôles de cohérence, import), statistiques DuckDB (volumes dispensés, charges, remplacements) |
 | `edt-desktop` | Application Slint : semaine type par enseignant, classe ou salle (heures, trous), dernière résolution, import Excel, export PDF ; modes **autonome** (SQLite et solveur embarqués, hors ligne) et **connecté** (API de l'école) derrière un même trait `TimetableService` ; français ou arabe (colonnes en miroir) |
-| `edt-worker`, `apps/mobile`, benchmark Pumpkin/SolverForge (1 bis) | Phases suivantes |
+| `apps/mobile` | Expo (React Native) pour les enseignants : « Ma journée » (remplacement proposé, séances, charge de la semaine), « Remplacement proposé » (pourquoi vous, consignes, accepter ou refuser), « Semaine », « Absence » (déclarer, laisser des consignes), « Profil » ; notifications locales des nouvelles propositions ; français ou arabe (en miroir) ; ViewModels partagés avec le web dans `packages/viewmodels` |
+| `edt-worker`, benchmark Pumpkin/SolverForge (1 bis) | Phases suivantes |
 
 Choix de la phase 2 :
 
@@ -131,6 +132,43 @@ Choix de la phase 4 :
 - **Pas de synchronisation automatique.** En mode autonome, les données
   restent sur le poste ; le mode connecté travaille directement sur le
   serveur. Envoyer une version locale au serveur n'existe pas encore.
+
+### Application mobile
+
+```sh
+pnpm --filter @edt/mobile start          # Expo : QR code pour Expo Go (Android, iPhone)
+pnpm --filter @edt/mobile web            # aperçu dans le navigateur
+```
+
+Le téléphone doit joindre l'API sur le réseau de l'école : lancer l'API avec
+`bind = "0.0.0.0:8080"`, puis dans « Profil » saisir `http://<adresse du
+serveur>:8080`, choisir son nom et enregistrer. « Date affichée » sert aux
+essais avec l'école de démo (absence de M. Tazi les 14 et 15 septembre 2026 :
+affecter ses séances dans le web, puis ouvrir l'appli en tant que remplaçant à
+cette date). L'aperçu web doit être servi par l'API elle-même
+(`expo export --platform web` puis `web_dir` vers ce dossier) : l'API
+n'autorise pas les autres origines. Builds installables : EAS Build
+(`eas build`), non configuré.
+
+Choix de la phase 5 :
+
+- **Une affectation est une proposition.** Le choix de la direction (à la
+  main ou automatique) est *proposé* au remplaçant, qui accepte ou refuse dans
+  l'appli. Un refus passe la séance à l'option suivante, proposée à un autre
+  enseignant (ou étude surveillée si personne n'est libre) ; celui qui a
+  refusé n'est plus proposé pour cette séance. La page web des absences
+  affiche « en attente de réponse ».
+- **Consignes, pas motif.** L'absence porte un champ `instructions` montré
+  au remplaçant ; le motif reste à la direction. Ni l'un ni l'autre n'est
+  envoyé à l'assistant IA.
+- **Notifications sans service externe.** L'appli interroge l'API chaque
+  minute quand elle est ouverte (et au retour au premier plan) et affiche une
+  notification locale ; aucun service de push (Expo, FCM, APNs) ne reçoit de
+  données. Conséquence : pas d'alerte quand l'appli est fermée.
+- **Pas encore de connexion.** Chaque enseignant choisit son nom dans
+  « Profil » ; quiconque joint l'API peut répondre pour un autre. Acceptable
+  pour un essai sur le réseau de l'école, à remplacer par une vraie
+  authentification avant tout usage plus large.
 
 ### Comparaison avec FET
 

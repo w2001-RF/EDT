@@ -12,7 +12,9 @@ pub mod repository;
 pub mod time;
 pub mod timetable;
 
-pub use absence::{Absence, AbsenceStatus, Cover, CoverAssignment, NewAbsence};
+pub use absence::{
+    Absence, AbsenceStatus, Cover, CoverAssignment, CoverRefusal, CoverStatus, NewAbsence,
+};
 pub use constraint::{ConstraintSpec, HalfDay, RecordedConstraint, StoredConstraint, Strength};
 pub use diff::{PlacementChange, SessionAt, TimetableDiff};
 pub use entities::{Lesson, Room, RoomKind, SchoolClass, Subject, Teacher};

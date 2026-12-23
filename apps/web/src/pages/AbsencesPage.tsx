@@ -105,7 +105,13 @@ const ShortAbsence = observer(function ShortAbsence({ vm }: { vm: AbsencesViewMo
             <div className="cover-session">
               <span className="date-tag">{row.when}</span>
               <span>{row.what}</span>
-              {row.cover ? <span className="pill ok">{row.cover}</span> : <span className="pill danger">{a.toCoverPill}</span>}
+              {row.cover ? (
+                <span className={`pill ${row.pending ? "info" : "ok"}`}>
+                  {row.pending ? `${row.cover} · ${a.pending}` : row.cover}
+                </span>
+              ) : (
+                <span className="pill danger">{a.toCoverPill}</span>
+              )}
             </div>
             <ul className="cover-options">
               {row.options.map((o) => (

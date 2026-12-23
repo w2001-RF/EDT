@@ -6,6 +6,7 @@ pub mod assistant;
 pub mod demo;
 pub mod fet;
 pub mod school;
+pub mod teacher;
 pub mod use_cases;
 
 use edt_calendar::CalendarRepository;

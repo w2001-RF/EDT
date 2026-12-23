@@ -47,6 +47,10 @@ pub struct NewAbsence {
     /// Free text for the school only. Never sent to the AI assistant: an
     /// absence is passed on as an anonymous unavailability.
     pub reason: Option<String>,
+    /// Instructions for the substitutes (pages to cover, homework), shown to
+    /// them on mobile. Unlike `reason`, not private.
+    #[serde(default)]
+    pub instructions: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -57,6 +61,7 @@ pub struct Absence {
     pub first: NaiveDate,
     pub last: NaiveDate,
     pub reason: Option<String>,
+    pub instructions: Option<String>,
     pub status: AbsenceStatus,
     /// Period version created for a long absence.
     pub version: Option<VersionId>,
@@ -94,6 +99,41 @@ impl Cover {
     }
 }
 
+/// Where a cover stands with the teacher who takes it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum CoverStatus {
+    /// Proposed to the teacher, who has not answered yet.
+    Proposed,
+    /// Accepted by the teacher, or needing no answer (study without supervisor).
+    Accepted,
+}
+
+impl CoverStatus {
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Proposed => "proposed",
+            Self::Accepted => "accepted",
+        }
+    }
+
+    pub fn from_code(code: &str) -> Option<Self> {
+        [Self::Proposed, Self::Accepted]
+            .into_iter()
+            .find(|s| s.code() == code)
+    }
+
+    /// Status of a newly chosen cover: a teacher must answer first.
+    pub fn initial(cover: &Cover) -> Self {
+        if cover.teacher().is_some() {
+            Self::Proposed
+        } else {
+            Self::Accepted
+        }
+    }
+}
+
 /// The cover chosen for one dated session of an absence.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
@@ -102,6 +142,35 @@ pub struct CoverAssignment {
     pub date: NaiveDate,
     pub lesson: LessonId,
     pub cover: Cover,
+    pub status: CoverStatus,
+}
+
+impl CoverAssignment {
+    /// A new choice, proposed to its teacher (if any).
+    pub fn proposed(absence: AbsenceId, date: NaiveDate, lesson: LessonId, cover: Cover) -> Self {
+        Self {
+            absence,
+            date,
+            lesson,
+            status: CoverStatus::initial(&cover),
+            cover,
+        }
+    }
+
+    pub fn is_session(&self, absence: AbsenceId, date: NaiveDate, lesson: LessonId) -> bool {
+        self.absence == absence && self.date == date && self.lesson == lesson
+    }
+}
+
+/// "Je ne peux pas": a teacher declined to cover one session. They are not
+/// proposed for it again.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct CoverRefusal {
+    pub absence: AbsenceId,
+    pub date: NaiveDate,
+    pub lesson: LessonId,
+    pub teacher: TeacherId,
 }
 
 #[cfg(test)]
@@ -119,6 +188,23 @@ mod tests {
         );
         let s: Cover = serde_json::from_str(r#"{"kind":"study","supervisor":null}"#).unwrap();
         assert_eq!(s, Cover::Study { supervisor: None });
+    }
+
+    #[test]
+    fn a_teacher_must_answer_a_new_cover() {
+        let t = Cover::Teacher {
+            teacher: TeacherId(4),
+        };
+        assert_eq!(CoverStatus::initial(&t), CoverStatus::Proposed);
+        let supervised = Cover::Study {
+            supervisor: Some(TeacherId(4)),
+        };
+        assert_eq!(CoverStatus::initial(&supervised), CoverStatus::Proposed);
+        let alone = Cover::Study { supervisor: None };
+        assert_eq!(CoverStatus::initial(&alone), CoverStatus::Accepted);
+        for s in [CoverStatus::Proposed, CoverStatus::Accepted] {
+            assert_eq!(CoverStatus::from_code(s.code()), Some(s));
+        }
     }
 
     #[test]

@@ -3,13 +3,14 @@
 //! A teacher can cover a session if they are not absent that day, free
 //! during the session (own lessons, other covers, hard unavailability), and
 //! stay under their weekly ceiling. Qualified teachers come first, least
-//! loaded first; supervised study is the fallback.
+//! loaded first; supervised study is the fallback. A teacher who refused a
+//! session is not proposed for it again.
 
 use chrono::{Datelike, NaiveDate};
 use edt_calendar::SchoolCalendar;
 use edt_domain::{
-    Absence, AbsenceId, ClassId, Cover, CoverAssignment, Instance, LessonId, Slot, SubjectId,
-    TeacherId, Timetable, Weekday,
+    Absence, AbsenceId, ClassId, Cover, CoverAssignment, CoverRefusal, Instance, LessonId, Slot,
+    SubjectId, TeacherId, Timetable, Weekday,
 };
 use edt_validator::is_teacher_blocked;
 use serde::Serialize;
@@ -76,13 +77,14 @@ pub struct CoverOption {
 }
 
 /// What is known when choosing covers. `instance` and `timetable` are the
-/// week in effect; `absences` and `covers` are every recorded one.
+/// week in effect; `absences`, `covers` and `refusals` are every recorded one.
 #[derive(Debug, Clone, Copy)]
 pub struct CoverContext<'a> {
     pub instance: &'a Instance,
     pub timetable: &'a Timetable,
     pub absences: &'a [Absence],
     pub covers: &'a [CoverAssignment],
+    pub refusals: &'a [CoverRefusal],
 }
 
 fn same_week(a: NaiveDate, b: NaiveDate) -> bool {
@@ -107,11 +109,18 @@ impl CoverContext<'_> {
         date: NaiveDate,
         lesson: LessonId,
     ) -> bool {
-        !(c.absence == absence && c.date == date && c.lesson == lesson)
+        !c.is_session(absence, date, lesson)
+    }
+
+    /// `teacher` declined this session of `absence`.
+    pub fn refused(&self, teacher: TeacherId, s: &SessionToCover, absence: AbsenceId) -> bool {
+        self.refusals.iter().any(|r| {
+            r.teacher == teacher && r.absence == absence && r.date == s.date && r.lesson == s.lesson
+        })
     }
 
     /// Hours of `teacher` in the week of `date`, without the given session.
-    fn week_hours(&self, teacher: TeacherId, s: &SessionToCover, absence: AbsenceId) -> u32 {
+    pub fn week_hours(&self, teacher: TeacherId, s: &SessionToCover, absence: AbsenceId) -> u32 {
         let own: u32 = self
             .timetable
             .placements
@@ -158,7 +167,7 @@ impl CoverContext<'_> {
             .filter(|c| Self::is_other(c, absence, s.date, s.lesson))
             .filter_map(|c| self.block(c.lesson))
             .any(|(b, _)| overlaps(&b));
-        !(absent || blocked || teaching || covering)
+        !(absent || blocked || teaching || covering || self.refused(teacher, s, absence))
     }
 
     /// Whether `teacher` may take the session: free and under their ceiling.
@@ -238,12 +247,7 @@ pub fn auto_assign(
         let Some(best) = now.options(s, absence, 1).into_iter().next() else {
             continue;
         };
-        let assignment = CoverAssignment {
-            absence,
-            date: s.date,
-            lesson: s.lesson,
-            cover: best.cover,
-        };
+        let assignment = CoverAssignment::proposed(absence, s.date, s.lesson, best.cover);
         covers.push(assignment.clone());
         out.push(assignment);
     }

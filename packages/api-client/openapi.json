@@ -768,6 +768,166 @@
         }
       }
     },
+    "/api/teachers/{id}/proposals": {
+      "get": {
+        "tags": [
+          "teachers"
+        ],
+        "summary": "Covers proposed to the teacher and not answered yet, with why they were\nchosen and the absent teacher's instructions.",
+        "operationId": "proposals",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Teacher id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Only sessions from this date (default: all).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Proposal"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/teachers/{id}/proposals/answer": {
+      "post": {
+        "tags": [
+          "teachers"
+        ],
+        "summary": "\"Accepter le remplacement\" or \"Je ne peux pas\". Declining proposes the\nsession to the next option.",
+        "operationId": "answer",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Teacher id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProposalAnswer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProposalOutcome"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not proposed to this teacher, or already accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/teachers/{id}/week": {
+      "get": {
+        "tags": [
+          "teachers"
+        ],
+        "summary": "\"Ma journée\" and \"Semaine\": the teacher's sessions from Monday to\nSaturday of the week containing `date`, with covers and absences.",
+        "operationId": "week",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Teacher id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "date",
+            "in": "query",
+            "description": "Any day of the week wanted (`2026-09-14`).",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeacherWeek"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/timetables": {
       "get": {
         "tags": [],
@@ -1189,6 +1349,12 @@
           },
           "id": {
             "$ref": "#/components/schemas/AbsenceId"
+          },
+          "instructions": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "last": {
             "type": "string",
@@ -1939,6 +2105,30 @@
           }
         }
       },
+      "CoverRef": {
+        "type": "object",
+        "required": [
+          "absence",
+          "absent_teacher",
+          "study",
+          "status"
+        ],
+        "properties": {
+          "absence": {
+            "$ref": "#/components/schemas/AbsenceId"
+          },
+          "absent_teacher": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CoverStatus"
+          },
+          "study": {
+            "type": "boolean",
+            "description": "Supervised study rather than the lesson itself."
+          }
+        }
+      },
       "CoverSessionFacts": {
         "type": "object",
         "required": [
@@ -1975,6 +2165,14 @@
             "description": "\"lundi 08:00, 1 h\""
           }
         }
+      },
+      "CoverStatus": {
+        "type": "string",
+        "description": "Where a cover stands with the teacher who takes it.",
+        "enum": [
+          "proposed",
+          "accepted"
+        ]
       },
       "DayKind": {
         "type": "string",
@@ -2316,6 +2514,13 @@
             "type": "string",
             "format": "date"
           },
+          "instructions": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Instructions for the substitutes (pages to cover, homework), shown to\nthem on mobile. Unlike `reason`, not private."
+          },
           "last": {
             "type": "string",
             "format": "date",
@@ -2525,6 +2730,114 @@
           }
         }
       },
+      "Proposal": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/SessionToCover"
+          },
+          {
+            "type": "object",
+            "required": [
+              "absence",
+              "room",
+              "absent_teacher",
+              "cover",
+              "qualified",
+              "week_hours",
+              "max_weekly_hours",
+              "least_loaded"
+            ],
+            "properties": {
+              "absence": {
+                "$ref": "#/components/schemas/AbsenceId"
+              },
+              "absent_teacher": {
+                "type": "string"
+              },
+              "cover": {
+                "$ref": "#/components/schemas/Cover"
+              },
+              "instructions": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Left by the absent teacher for the substitute."
+              },
+              "least_loaded": {
+                "type": "boolean",
+                "description": "No other free qualified teacher has fewer hours that week."
+              },
+              "max_weekly_hours": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "qualified": {
+                "type": "boolean",
+                "description": "The teacher may teach the subject (the hours count for the class)."
+              },
+              "room": {
+                "$ref": "#/components/schemas/RoomId"
+              },
+              "week_hours": {
+                "type": "integer",
+                "format": "int32",
+                "description": "Hours of the teacher that week before this cover: own lessons and\naccepted covers (other proposals not answered yet are left out).",
+                "minimum": 0
+              }
+            }
+          }
+        ],
+        "description": "A cover waiting for the teacher's answer, with why they were chosen."
+      },
+      "ProposalAnswer": {
+        "type": "object",
+        "description": "\"Accepter le remplacement\" or \"Je ne peux pas\".",
+        "required": [
+          "absence",
+          "date",
+          "lesson",
+          "accept"
+        ],
+        "properties": {
+          "absence": {
+            "$ref": "#/components/schemas/AbsenceId"
+          },
+          "accept": {
+            "type": "boolean"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "lesson": {
+            "$ref": "#/components/schemas/LessonId"
+          }
+        }
+      },
+      "ProposalOutcome": {
+        "type": "object",
+        "required": [
+          "accepted"
+        ],
+        "properties": {
+          "accepted": {
+            "type": "boolean"
+          },
+          "next": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Cover",
+                "description": "After a refusal: the next option, now proposed to another teacher\n(or a study without supervisor when nobody else is free)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "ProposeConstraintRequest": {
         "type": "object",
         "description": "Sent by the user: a constraint in plain French (or Arabic).",
@@ -2718,6 +3031,17 @@
                 "oneOf": [
                   {
                     "$ref": "#/components/schemas/Cover"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "cover_status": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/CoverStatus",
+                    "description": "Whether the teacher of `cover` has accepted it yet."
                   },
                   {
                     "type": "null"
@@ -3034,6 +3358,37 @@
           }
         }
       },
+      "TeacherDay": {
+        "type": "object",
+        "required": [
+          "date",
+          "kind",
+          "sessions"
+        ],
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DayKind"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Name of the break, holiday or exceptional day, if any."
+          },
+          "sessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TeacherSession"
+            },
+            "description": "In chronological order; empty on a day without classes."
+          }
+        }
+      },
       "TeacherId": {
         "type": "integer",
         "format": "int32",
@@ -3052,6 +3407,92 @@
           },
           "teacher": {
             "$ref": "#/components/schemas/TeacherId"
+          }
+        }
+      },
+      "TeacherSession": {
+        "type": "object",
+        "description": "One session in a teacher's day: their own lesson, or a cover.",
+        "required": [
+          "lesson",
+          "start",
+          "duration",
+          "class",
+          "subject",
+          "room",
+          "absent"
+        ],
+        "properties": {
+          "absent": {
+            "type": "boolean",
+            "description": "Own lesson on a day the teacher is absent (someone else covers it)."
+          },
+          "class": {
+            "$ref": "#/components/schemas/ClassId"
+          },
+          "covering": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CoverRef",
+                "description": "Set when the teacher covers this session for an absent colleague."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "duration": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "lesson": {
+            "$ref": "#/components/schemas/LessonId"
+          },
+          "room": {
+            "$ref": "#/components/schemas/RoomId"
+          },
+          "start": {
+            "$ref": "#/components/schemas/Slot"
+          },
+          "subject": {
+            "$ref": "#/components/schemas/SubjectId"
+          }
+        }
+      },
+      "TeacherWeek": {
+        "type": "object",
+        "description": "The week (Monday to Saturday) containing a date, for one teacher.",
+        "required": [
+          "teacher",
+          "name",
+          "max_weekly_hours",
+          "week_hours",
+          "days"
+        ],
+        "properties": {
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TeacherDay"
+            }
+          },
+          "max_weekly_hours": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string"
+          },
+          "teacher": {
+            "$ref": "#/components/schemas/TeacherId"
+          },
+          "week_hours": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Hours actually taught that week: own lessons on teaching days when\npresent, plus accepted covers.",
+            "minimum": 0
           }
         }
       },

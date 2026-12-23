@@ -4,6 +4,7 @@
 
 pub mod assistant;
 pub mod config;
+pub mod teachers;
 
 use axum::extract::{Path, Query, Request, State};
 use axum::http::{Method, StatusCode, header};
@@ -76,7 +77,10 @@ pub struct AppState {
         assistant::propose_constraint,
         assistant::explain_conflict,
         assistant::what_if_advice,
-        assistant::substitute_advice
+        assistant::substitute_advice,
+        teachers::week,
+        teachers::proposals,
+        teachers::answer
     ),
     components(schemas(
         ApiErrorBody,
@@ -118,6 +122,9 @@ pub fn router(state: AppState, web_dir: Option<PathBuf>) -> Router {
         .route("/absences/{id}/auto-cover", post(auto_cover))
         .route("/absences/{id}/period", post(plan_period))
         .route("/absences/{id}/advice", post(assistant::substitute_advice))
+        .route("/teachers/{id}/week", get(teachers::week))
+        .route("/teachers/{id}/proposals", get(teachers::proposals))
+        .route("/teachers/{id}/proposals/answer", post(teachers::answer))
         .route(
             "/constraints",
             get(assistant::list_constraints).post(assistant::add_constraint),

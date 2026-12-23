@@ -62,6 +62,14 @@ export type Explanation = Schemas["Explanation"];
 export type SubstituteAdvice = Schemas["SubstituteAdvice"];
 export type Notification = Schemas["Notification"];
 export type Health = Schemas["Health"];
+export type TeacherWeek = Schemas["TeacherWeek"];
+export type TeacherDay = Schemas["TeacherDay"];
+export type TeacherSession = Schemas["TeacherSession"];
+export type CoverRef = Schemas["CoverRef"];
+export type CoverStatus = Schemas["CoverStatus"];
+export type Proposal = Schemas["Proposal"];
+export type ProposalAnswer = Schemas["ProposalAnswer"];
+export type ProposalOutcome = Schemas["ProposalOutcome"];
 
 export type ApiClient = ReturnType<typeof createApiClient>;
 

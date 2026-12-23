@@ -1,8 +1,8 @@
 //! Spreadsheet import: the whole school replaced in one transaction.
 
 use crate::entities::{
-    absence, class, constraint, cover, lesson, placement, room, subject, teacher, teacher_subject,
-    timetable_version, version_teacher,
+    absence, class, constraint, cover, cover_refusal, lesson, placement, room, subject, teacher,
+    teacher_subject, timetable_version, version_teacher,
 };
 use crate::store::{SqlStore, corrupt, db_err, id};
 use edt_domain::SchoolData;
@@ -20,6 +20,7 @@ impl SchoolDataRepository for SqlStore {
             )*};
         }
         clear!(
+            cover_refusal,
             cover,
             absence,
             version_teacher,

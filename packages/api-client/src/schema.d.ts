@@ -327,6 +327,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/teachers/{id}/proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Covers proposed to the teacher and not answered yet, with why they were
+         *     chosen and the absent teacher's instructions.
+         */
+        get: operations["proposals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/teachers/{id}/proposals/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * "Accepter le remplacement" or "Je ne peux pas". Declining proposes the
+         *     session to the next option.
+         */
+        post: operations["answer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/teachers/{id}/week": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * "Ma journée" and "Semaine": the teacher's sessions from Monday to
+         *     Saturday of the week containing `date`, with covers and absences.
+         */
+        get: operations["week"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/timetables": {
         parameters: {
             query?: never;
@@ -506,6 +566,7 @@ export interface components {
             /** Format: date */
             first: string;
             id: components["schemas"]["AbsenceId"];
+            instructions?: string | null;
             /** Format: date */
             last: string;
             reason?: string | null;
@@ -709,6 +770,13 @@ export interface components {
             /** Format: int32 */
             week_hours: number;
         };
+        CoverRef: {
+            absence: components["schemas"]["AbsenceId"];
+            absent_teacher: string;
+            status: components["schemas"]["CoverStatus"];
+            /** @description Supervised study rather than the lesson itself. */
+            study: boolean;
+        };
         CoverSessionFacts: {
             /** @description Cover already assigned. */
             assigned?: string | null;
@@ -721,6 +789,11 @@ export interface components {
             /** @description "lundi 08:00, 1 h" */
             when: string;
         };
+        /**
+         * @description Where a cover stands with the teacher who takes it.
+         * @enum {string}
+         */
+        CoverStatus: "proposed" | "accepted";
         /**
          * @description Classification of a single date, as drawn in the annual timeline.
          * @enum {string}
@@ -828,6 +901,11 @@ export interface components {
             /** Format: date */
             first: string;
             /**
+             * @description Instructions for the substitutes (pages to cover, homework), shown to
+             *     them on mobile. Unlike `reason`, not private.
+             */
+            instructions?: string | null;
+            /**
              * Format: date
              * @description Inclusive.
              */
@@ -893,6 +971,39 @@ export interface components {
             room?: components["schemas"]["RoomId"] | null;
             start?: components["schemas"]["Slot"] | null;
         };
+        /** @description A cover waiting for the teacher's answer, with why they were chosen. */
+        Proposal: components["schemas"]["SessionToCover"] & {
+            absence: components["schemas"]["AbsenceId"];
+            absent_teacher: string;
+            cover: components["schemas"]["Cover"];
+            /** @description Left by the absent teacher for the substitute. */
+            instructions?: string | null;
+            /** @description No other free qualified teacher has fewer hours that week. */
+            least_loaded: boolean;
+            /** Format: int32 */
+            max_weekly_hours: number;
+            /** @description The teacher may teach the subject (the hours count for the class). */
+            qualified: boolean;
+            room: components["schemas"]["RoomId"];
+            /**
+             * Format: int32
+             * @description Hours of the teacher that week before this cover: own lessons and
+             *     accepted covers (other proposals not answered yet are left out).
+             */
+            week_hours: number;
+        };
+        /** @description "Accepter le remplacement" or "Je ne peux pas". */
+        ProposalAnswer: {
+            absence: components["schemas"]["AbsenceId"];
+            accept: boolean;
+            /** Format: date */
+            date: string;
+            lesson: components["schemas"]["LessonId"];
+        };
+        ProposalOutcome: {
+            accepted: boolean;
+            next?: components["schemas"]["Cover"] | null;
+        };
         /** @description Sent by the user: a constraint in plain French (or Arabic). */
         ProposeConstraintRequest: {
             lang?: components["schemas"]["Lang"];
@@ -950,6 +1061,7 @@ export interface components {
         };
         SessionCover: components["schemas"]["SessionToCover"] & {
             cover?: components["schemas"]["Cover"] | null;
+            cover_status?: components["schemas"]["CoverStatus"] | null;
             /** @description Best options, qualified teachers first, then supervised study. */
             options: components["schemas"]["CoverOption"][];
         };
@@ -1047,6 +1159,15 @@ export interface components {
             /** @description Subjects this teacher is qualified to teach. */
             subjects: components["schemas"]["SubjectId"][];
         };
+        TeacherDay: {
+            /** Format: date */
+            date: string;
+            kind: components["schemas"]["DayKind"];
+            /** @description Name of the break, holiday or exceptional day, if any. */
+            label?: string | null;
+            /** @description In chronological order; empty on a day without classes. */
+            sessions: components["schemas"]["TeacherSession"][];
+        };
         /** Format: int32 */
         TeacherId: number;
         /**
@@ -1056,6 +1177,33 @@ export interface components {
         TeacherOverride: {
             lesson: components["schemas"]["LessonId"];
             teacher: components["schemas"]["TeacherId"];
+        };
+        /** @description One session in a teacher's day: their own lesson, or a cover. */
+        TeacherSession: {
+            /** @description Own lesson on a day the teacher is absent (someone else covers it). */
+            absent: boolean;
+            class: components["schemas"]["ClassId"];
+            covering?: components["schemas"]["CoverRef"] | null;
+            /** Format: int32 */
+            duration: number;
+            lesson: components["schemas"]["LessonId"];
+            room: components["schemas"]["RoomId"];
+            start: components["schemas"]["Slot"];
+            subject: components["schemas"]["SubjectId"];
+        };
+        /** @description The week (Monday to Saturday) containing a date, for one teacher. */
+        TeacherWeek: {
+            days: components["schemas"]["TeacherDay"][];
+            /** Format: int32 */
+            max_weekly_hours: number;
+            name: string;
+            teacher: components["schemas"]["TeacherId"];
+            /**
+             * Format: int32
+             * @description Hours actually taught that week: own lessons on teaching days when
+             *     present, plus accepted covers.
+             */
+            week_hours: number;
         };
         Timetable: {
             placements: components["schemas"]["Placement"][];
@@ -1891,6 +2039,107 @@ export interface operations {
             };
             /** @description Validated versions exist */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    proposals: {
+        parameters: {
+            query?: {
+                /** @description Only sessions from this date (default: all). */
+                from?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Teacher id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Proposal"][];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    answer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Teacher id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProposalAnswer"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProposalOutcome"];
+                };
+            };
+            /** @description Not proposed to this teacher, or already accepted */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    week: {
+        parameters: {
+            query: {
+                /** @description Any day of the week wanted (`2026-09-14`). */
+                date: string;
+            };
+            header?: never;
+            path: {
+                /** @description Teacher id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeacherWeek"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

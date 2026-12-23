@@ -97,7 +97,7 @@ pub async fn confirm_holiday<S: SchoolStore>(
 // ------------------------------------------------------- weeks in effect
 
 /// The base week and the validated period versions, each with its instance.
-struct Weeks {
+pub(crate) struct Weeks {
     instance: Instance,
     base: TimetableVersion,
     /// Newest first: the first period containing a date wins.
@@ -105,7 +105,7 @@ struct Weeks {
 }
 
 impl Weeks {
-    async fn load<S: SchoolStore>(store: &S) -> AppResult<Self> {
+    pub(crate) async fn load<S: SchoolStore>(store: &S) -> AppResult<Self> {
         let instance = load_instance(store).await?;
         let base = latest_timetable(store).await?;
         let mut periods = Vec::new();
@@ -122,7 +122,7 @@ impl Weeks {
         })
     }
 
-    fn on(&self, date: NaiveDate) -> (&Instance, &Timetable) {
+    pub(crate) fn on(&self, date: NaiveDate) -> (&Instance, &Timetable) {
         self.periods
             .iter()
             .find(|(p, _, _)| p.contains(date))
@@ -204,6 +204,8 @@ pub struct SessionCover {
     #[serde(flatten)]
     pub session: SessionToCover,
     pub cover: Option<Cover>,
+    /// Whether the teacher of `cover` has accepted it yet.
+    pub cover_status: Option<CoverStatus>,
     /// Best options, qualified teachers first, then supervised study.
     pub options: Vec<CoverOption>,
 }
@@ -230,16 +232,17 @@ pub struct AbsenceDetail {
 }
 
 /// What is needed to compute the sessions and options of an absence.
-struct CoverState {
-    instance: Instance,
-    timetable: Timetable,
+pub(crate) struct CoverState {
+    pub(crate) instance: Instance,
+    pub(crate) timetable: Timetable,
     absences: Vec<Absence>,
     covers: Vec<CoverAssignment>,
-    sessions: Vec<SessionToCover>,
+    refusals: Vec<CoverRefusal>,
+    pub(crate) sessions: Vec<SessionToCover>,
 }
 
 impl CoverState {
-    async fn load<S: SchoolStore>(store: &S, absence: &Absence) -> AppResult<Self> {
+    pub(crate) async fn load<S: SchoolStore>(store: &S, absence: &Absence) -> AppResult<Self> {
         let cal = load_calendar(store).await?;
         let weeks = Weeks::load(store).await?;
         let (instance, timetable) = weeks.on(absence.first);
@@ -257,24 +260,33 @@ impl CoverState {
             timetable,
             absences: store.all_absences().await?,
             covers: store.covers_between(from, to).await?,
+            refusals: store.refusals_between(absence.first, absence.last).await?,
             sessions,
         })
     }
 
-    fn ctx(&self) -> CoverContext<'_> {
+    pub(crate) fn ctx(&self) -> CoverContext<'_> {
         CoverContext {
             instance: &self.instance,
             timetable: &self.timetable,
             absences: &self.absences,
             covers: &self.covers,
+            refusals: &self.refusals,
         }
     }
 
-    fn cover_of(&self, absence: AbsenceId, s: &SessionToCover) -> Option<Cover> {
+    pub(crate) fn assignment(
+        &self,
+        absence: AbsenceId,
+        s: &SessionToCover,
+    ) -> Option<&CoverAssignment> {
         self.covers
             .iter()
-            .find(|c| c.absence == absence && c.date == s.date && c.lesson == s.lesson)
-            .map(|c| c.cover)
+            .find(|c| c.is_session(absence, s.date, s.lesson))
+    }
+
+    fn cover_of(&self, absence: AbsenceId, s: &SessionToCover) -> Option<Cover> {
+        self.assignment(absence, s).map(|c| c.cover)
     }
 
     fn covered(&self, absence: AbsenceId) -> usize {
@@ -285,7 +297,7 @@ impl CoverState {
     }
 }
 
-fn teacher_name(instance: &Instance, id: TeacherId) -> String {
+pub(crate) fn teacher_name(instance: &Instance, id: TeacherId) -> String {
     instance
         .teacher(id)
         .map_or_else(|| id.to_string(), |t| t.name.clone())
@@ -358,6 +370,7 @@ pub async fn absence_detail<S: SchoolStore>(store: &S, id: AbsenceId) -> AppResu
             .iter()
             .map(|s| SessionCover {
                 cover: state.cover_of(id, s),
+                cover_status: state.assignment(id, s).map(|c| c.status),
                 options: ctx.options(s, id, OPTIONS_PER_SESSION),
                 session: s.clone(),
             })
@@ -378,7 +391,7 @@ pub struct CoverChoice {
     pub cover: Cover,
 }
 
-async fn refresh_status<S: SchoolStore>(store: &S, id: AbsenceId) -> AppResult<()> {
+pub(crate) async fn refresh_status<S: SchoolStore>(store: &S, id: AbsenceId) -> AppResult<()> {
     let a = store.absence(id).await?;
     let state = CoverState::load(store, &a).await?;
     let status = if state.covered(id) == state.sessions.len() {
@@ -390,7 +403,7 @@ async fn refresh_status<S: SchoolStore>(store: &S, id: AbsenceId) -> AppResult<(
     Ok(())
 }
 
-async fn open_absence<S: SchoolStore>(store: &S, id: AbsenceId) -> AppResult<Absence> {
+pub(crate) async fn open_absence<S: SchoolStore>(store: &S, id: AbsenceId) -> AppResult<Absence> {
     let a = store.absence(id).await?;
     if a.status == AbsenceStatus::PeriodCreated {
         return Err(AppError::Conflict(format!(
@@ -401,7 +414,10 @@ async fn open_absence<S: SchoolStore>(store: &S, id: AbsenceId) -> AppResult<Abs
 }
 
 /// "Affecter": records the cover of one session. A teacher must be free
-/// and under their ceiling; a substitute teacher must be qualified.
+/// and under their ceiling, and must not have refused it; a substitute
+/// teacher must be qualified. The cover is proposed to its teacher, who
+/// accepts or refuses it on mobile (unchanged if the same cover was
+/// already accepted).
 pub async fn assign_cover<S: SchoolStore>(
     store: &S,
     id: AbsenceId,
@@ -421,6 +437,14 @@ pub async fn assign_cover<S: SchoolStore>(
         })?;
     let ctx = state.ctx();
     if let Some(t) = choice.cover.teacher()
+        && ctx.refused(t, session, id)
+    {
+        return Err(AppError::Conflict(format!(
+            "{} declined this session",
+            teacher_name(&state.instance, t)
+        )));
+    }
+    if let Some(t) = choice.cover.teacher()
         && !ctx.can_take(t, session, id)
     {
         return Err(AppError::Conflict(format!(
@@ -439,14 +463,13 @@ pub async fn assign_cover<S: SchoolStore>(
             teacher_name(&state.instance, teacher)
         )));
     }
-    store
-        .save_cover(&CoverAssignment {
-            absence: id,
-            date: choice.date,
-            lesson: choice.lesson,
-            cover: choice.cover,
-        })
-        .await?;
+    let mut assignment = CoverAssignment::proposed(id, choice.date, choice.lesson, choice.cover);
+    if let Some(previous) = state.assignment(id, session)
+        && previous.cover == choice.cover
+    {
+        assignment.status = previous.status;
+    }
+    store.save_cover(&assignment).await?;
     refresh_status(store, id).await?;
     absence_detail(store, id).await
 }

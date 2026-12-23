@@ -235,6 +235,9 @@ async fn openapi_document_lists_every_route() {
         "/api/absences/{id}/covers",
         "/api/absences/{id}/auto-cover",
         "/api/absences/{id}/period",
+        "/api/teachers/{id}/week",
+        "/api/teachers/{id}/proposals",
+        "/api/teachers/{id}/proposals/answer",
     ] {
         assert!(paths.contains_key(p), "missing {p}");
     }
@@ -242,6 +245,8 @@ async fn openapi_document_lists_every_route() {
     for (path, name) in [
         ("/api/timetables/{id}/export.csv", "class"),
         ("/api/timetables/{id}/diff", "against"),
+        ("/api/teachers/{id}/week", "date"),
+        ("/api/teachers/{id}/proposals", "from"),
     ] {
         let params = paths[path]["get"]["parameters"].as_array().unwrap();
         let p = params.iter().find(|p| p["name"] == name).unwrap();
@@ -269,6 +274,9 @@ async fn openapi_document_lists_every_route() {
         "WhatIfSummary",
         "Explanation",
         "SubstituteAdvice",
+        "TeacherWeek",
+        "Proposal",
+        "ProposalOutcome",
     ] {
         assert!(
             doc["components"]["schemas"].get(schema).is_some(),
@@ -433,6 +441,100 @@ async fn absences_covers_periods_and_cached_volumes() {
     assert_eq!(day(&cal, "2027-03-10")["kind"], "public_holiday");
     let (_, cached) = call(&app, "GET", "/api/calendar", None).await;
     assert_eq!(day(&cached, "2027-03-10")["kind"], "public_holiday");
+}
+
+#[tokio::test]
+async fn mobile_routes_week_proposals_and_answers() {
+    let app = app().await;
+    call(&app, "POST", "/api/timetables/generate", None).await;
+    // M. Tazi (5) is absent on 14 and 15 September; the school covers it.
+    let (_, list) = call(&app, "GET", "/api/absences", None).await;
+    let tazi = list
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["teacher"] == 5)
+        .unwrap();
+    let id = tazi["id"].as_u64().unwrap();
+    let (s, detail) = call(
+        &app,
+        "POST",
+        &format!("/api/absences/{id}/auto-cover"),
+        None,
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    let first = &detail["sessions"][0];
+    assert_eq!(first["cover_status"], "proposed");
+    let teacher = first["cover"]["teacher"].as_u64().unwrap();
+
+    let (s, props) = call(
+        &app,
+        "GET",
+        &format!("/api/teachers/{teacher}/proposals"),
+        None,
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    let p = props
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["date"] == first["date"] && p["lesson"] == first["lesson"])
+        .expect("proposed to the chosen teacher");
+    assert_eq!(p["absent_teacher"], tazi["teacher_name"]);
+    assert!(p["instructions"].as_str().unwrap().contains("chapitre 3"));
+    assert!(
+        p.get("reason").is_none(),
+        "the reason stays with the school"
+    );
+
+    let answer =
+        json!({ "absence": id, "date": first["date"], "lesson": first["lesson"], "accept": true });
+    let (s, out) = call(
+        &app,
+        "POST",
+        &format!("/api/teachers/{teacher}/proposals/answer"),
+        Some(answer.clone()),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(out["accepted"], true);
+    // Another teacher cannot answer it.
+    let (s, _) = call(
+        &app,
+        "POST",
+        "/api/teachers/12/proposals/answer",
+        Some(answer),
+    )
+    .await;
+    assert_eq!(s, StatusCode::CONFLICT);
+
+    let date = first["date"].as_str().unwrap();
+    let (s, week) = call(
+        &app,
+        "GET",
+        &format!("/api/teachers/{teacher}/week?date={date}"),
+        None,
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(week["days"].as_array().unwrap().len(), 6);
+    let covering: Vec<&Value> = week["days"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|d| d["sessions"].as_array().unwrap())
+        .filter(|s| !s["covering"].is_null())
+        .collect();
+    assert!(
+        covering
+            .iter()
+            .any(|s| s["covering"]["status"] == "accepted")
+    );
+
+    let (s, _) = call(&app, "GET", "/api/teachers/999/week?date=2026-09-14", None).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
 }
 
 #[tokio::test]

@@ -97,6 +97,7 @@ fn absence(id: u32, teacher: u32, first: NaiveDate, last: NaiveDate) -> Absence 
         first,
         last,
         reason: None,
+        instructions: None,
         status: AbsenceStatus::ToCover,
         version: None,
     }
@@ -132,6 +133,7 @@ fn ranks_free_qualified_teachers_then_study() {
         timetable: &week,
         absences: &absences,
         covers: &[],
+        refusals: &[],
     };
     let sessions = sessions_to_cover(&cal, &instance, &week, &a);
 
@@ -189,6 +191,7 @@ fn covers_count_in_load_and_availability() {
         timetable: &week,
         absences: &absences,
         covers: &[],
+        refusals: &[],
     };
     let sessions = sessions_to_cover(&cal, &instance, &week, &a);
     let assigned = auto_assign(&ctx, a.id, &sessions);
@@ -223,6 +226,42 @@ fn covers_count_in_load_and_availability() {
             .iter()
             .all(|o| o.cover.teacher() != Some(TeacherId(3)))
     );
+}
+
+#[test]
+fn a_teacher_who_refused_is_not_proposed_again() {
+    let (instance, week) = school();
+    let cal = ecole_plus_2026_2027();
+    let a = absence(1, 1, d(2026, 9, 7), d(2026, 9, 8));
+    let absences = [a.clone()];
+    let sessions = sessions_to_cover(&cal, &instance, &week, &a);
+    let refusals = [CoverRefusal {
+        absence: a.id,
+        date: sessions[0].date,
+        lesson: sessions[0].lesson,
+        teacher: TeacherId(3),
+    }];
+    let ctx = CoverContext {
+        instance: &instance,
+        timetable: &week,
+        absences: &absences,
+        covers: &[],
+        refusals: &refusals,
+    };
+    // Monday: teacher 3 refused, so study supervised by 4 comes first.
+    let monday = ctx.options(&sessions[0], a.id, 3);
+    assert!(
+        monday
+            .iter()
+            .all(|o| o.cover.teacher() != Some(TeacherId(3)))
+    );
+    assert!(!ctx.can_take(TeacherId(3), &sessions[0], a.id));
+    // Tuesday is another session: teacher 3 may still take it.
+    assert!(ctx.can_take(TeacherId(3), &sessions[1], a.id));
+    // Automatic covers are proposals, and skip the refusal too.
+    let assigned = auto_assign(&ctx, a.id, &sessions[..1]);
+    assert_eq!(assigned[0].status, CoverStatus::Proposed);
+    assert_ne!(assigned[0].cover.teacher(), Some(TeacherId(3)));
 }
 
 #[test]

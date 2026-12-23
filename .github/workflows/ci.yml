@@ -97,6 +97,10 @@ jobs:
       - run: pnpm -r typecheck
       - run: pnpm -r test
       - run: pnpm --filter @edt/web build
+      # Mobile app: the JS bundles of Android (Hermes) and the web preview build.
+      - run: pnpm --filter @edt/mobile exec expo export --platform android --platform web --output-dir dist
+        env:
+          CI: 1
 
   docker:
     runs-on: ubuntu-latest
